@@ -2,7 +2,7 @@ import 'package:amethyst_reminder/main.dart';
 import 'package:amethyst_reminder/model.dart';
 import 'package:amethyst_reminder/notifications.dart';
 import 'package:amethyst_reminder/store.dart';
-import 'package:amethyst_reminder/ui/motion.dart';
+import 'package:amethyst_reminder/ui/forms.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:amethyst_reminder/sound.dart';
@@ -139,6 +139,34 @@ void main() {
     });
   }
 
+  testWidgets(
+    'desktop form validates and cancels without changing the schedule',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const m.Size(920, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final store = fixture()..glass = false;
+      await tester.pumpWidget(
+        ReminderApp(store: store, notifier: _SilentNotifier()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Добавить'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditorPanel), findsOneWidget);
+      await tester.tap(find.byTooltip('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Введи название'), findsOneWidget);
+      await tester.tap(find.byTooltip('Закрыть').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditorPanel), findsNothing);
+      expect(store.reminders, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const m.SizedBox.shrink());
+      store.dispose();
+    },
+  );
+
   testWidgets('mobile editor saves through modal sheet', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const m.Size(390, 844);
@@ -151,14 +179,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Добавить'));
     await tester.pumpAndSettle();
-    expect(find.byType(m.BottomSheet), findsOneWidget);
+    expect(find.byType(m.BottomSheet), findsNothing);
     expect(find.byType(EditorPanel), findsOneWidget);
     expect(find.text('Новое напоминание'), findsOneWidget);
     final field = find.byType(m.EditableText).first;
     await tester.enterText(field, 'Новая задача');
-    await tester.tap(find.text('Сохранить'));
+    await tester.tap(find.text('Повторение'));
     await tester.pumpAndSettle();
-    expect(store.reminders.any((e) => e.title == 'Новая задача'), isTrue);
+    expect(find.byType(p.PopupMenu), findsWidgets);
+    await tester.tap(find.text('Каждый день').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(
+      store.reminders.any(
+        (e) => e.title == 'Новая задача' && e.repeat == 'daily',
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const m.SizedBox.shrink());
     store.dispose();
