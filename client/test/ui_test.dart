@@ -100,40 +100,52 @@ void main() {
             .onSelected(1);
       }
       await tester.pumpAndSettle();
-      expect(find.text('Мои группы'), findsWidgets);
-      expect(find.text('Моя группа'), findsWidgets);
-      expect(tester.takeException(), isNull);
-      if (width >= 760) {
-        await tester.tap(find.byKey(const m.ValueKey('История')));
-      } else {
-        tester
-            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
-            .onSelected(2);
-      }
+      expect(find.text('История'), findsNothing);
+      final filter = find.byType(p.SegmentedControl<String>);
+      expect(filter, findsOneWidget);
+      expect(
+        tester.getTopLeft(filter).dy,
+        greaterThan(tester.getBottomLeft(find.byType(p.SearchField)).dy),
+      );
+      await tester.enterText(find.byType(m.EditableText).first, 'книгу');
       await tester.pumpAndSettle();
-      expect(find.text('История пока пуста'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      if (width >= 760) {
-        await tester.tap(find.byKey(const m.ValueKey('Устройства')));
-      } else {
-        tester
-            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
-            .onSelected(3);
-      }
+      tester.widget<p.SegmentedControl<String>>(filter).onChanged('personal');
       await tester.pumpAndSettle();
-      expect(find.text('Локальный режим'), findsWidgets);
+      expect(
+        tester.widget<p.SegmentedControl<String>>(filter).value,
+        'personal',
+      );
+      expect(find.text('Прочитать книгу'), findsOneWidget);
+      expect(
+        tester
+            .widget<m.EditableText>(find.byType(m.EditableText).first)
+            .controller
+            .text,
+        'книгу',
+      );
       expect(tester.takeException(), isNull);
       if (width >= 760) {
         await tester.tap(find.byKey(const m.ValueKey('Настройки')));
       } else {
-        tester
-            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
-            .onSelected(4);
+        final dock = tester.widget<p.NavigationDock>(
+          find.byType(p.NavigationDock),
+        );
+        expect(dock.destinations, hasLength(3));
+        dock.onSelected(2);
       }
       await tester.pumpAndSettle();
-      expect(find.text('Liquid Glass'), findsOneWidget);
-      expect(find.text('Проверить уведомление'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      for (final (label, expected) in [
+        ('Устройства', 'Подключённые устройства'),
+        ('Оформление', 'Liquid Glass'),
+        ('Уведомления', 'Проверить уведомление'),
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text(expected), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('Назад').first);
+        await tester.pumpAndSettle();
+      }
       await tester.pumpWidget(const m.SizedBox.shrink());
       store.dispose();
     });
