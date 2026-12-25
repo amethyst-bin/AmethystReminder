@@ -28,7 +28,7 @@ flutter run -d linux
 # Or connect an Android device and run flutter run -d <device-id>.
 ```
 
-If platform files are missing, run `bash scripts/bootstrap-client.sh` from the
+To regenerate ignored Gradle wrapper files and install dependencies, run `bash scripts/bootstrap-client.sh` from the
 repository root before running Flutter. Builds are configured in GitHub Actions;
 download APK and Linux bundle artifacts from a successful Actions run.
 

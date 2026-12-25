@@ -1,0 +1,3 @@
+# Optional project-local Codex preferences.
+# Root AGENTS.md contains commands and contribution instructions.
+model_reasoning_effort = "medium"
