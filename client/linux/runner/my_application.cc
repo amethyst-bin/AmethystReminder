@@ -25,32 +25,56 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-    }
-  }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Amethyst Reminder");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "Amethyst Reminder");
-  }
+  gtk_window_set_title(window, "Amethyst Reminder");
+  // A GTK titlebar retains native compositor drags, double click, edge resize
+  // and window menus on Wayland as well as X11.
+  GtkWidget* bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_set_name(bar, "amethyst-caption");
+  GtkWidget* spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_box_pack_start(GTK_BOX(bar), spacer, TRUE, TRUE, 0);
+  auto button = [bar](const char* icon, const char* hint) {
+    GtkWidget* item = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(item, hint);
+    gtk_widget_set_size_request(item, 46, 32);
+    gtk_box_pack_start(GTK_BOX(bar), item, FALSE, FALSE, 0);
+    return item;
+  };
+  GtkWidget* pin = gtk_toggle_button_new();
+  gtk_button_set_image(GTK_BUTTON(pin), gtk_image_new_from_icon_name(
+      "view-pin-symbolic", GTK_ICON_SIZE_MENU));
+  gtk_widget_set_tooltip_text(pin, "Поверх окон");
+  gtk_widget_set_size_request(pin, 40, 32);
+  gtk_box_pack_start(GTK_BOX(bar), pin, FALSE, FALSE, 0);
+  g_signal_connect(pin, "toggled", G_CALLBACK(+[](GtkToggleButton* btn, gpointer data) {
+    gtk_window_set_keep_above(GTK_WINDOW(data), gtk_toggle_button_get_active(btn));
+  }), window);
+  GtkWidget* minimize = button("window-minimize-symbolic", "Свернуть");
+  GtkWidget* maximize = button("window-maximize-symbolic", "Развернуть");
+  GtkWidget* close = button("window-close-symbolic", "Закрыть");
+  gtk_widget_set_name(close, "amethyst-close");
+  g_signal_connect_swapped(minimize, "clicked", G_CALLBACK(gtk_window_iconify), window);
+  g_signal_connect_swapped(close, "clicked", G_CALLBACK(gtk_window_close), window);
+  g_signal_connect(maximize, "clicked", G_CALLBACK(+[](GtkButton*, gpointer data) {
+    GtkWindow* win = GTK_WINDOW(data);
+    if (gtk_window_is_maximized(win)) gtk_window_unmaximize(win);
+    else gtk_window_maximize(win);
+  }), window);
+  g_signal_connect(window, "notify::is-maximized", G_CALLBACK(+[](GObject* obj, GParamSpec*, gpointer data) {
+    bool full = gtk_window_is_maximized(GTK_WINDOW(obj));
+    gtk_widget_set_tooltip_text(GTK_WIDGET(data), full ? "Восстановить" : "Развернуть");
+    gtk_button_set_image(GTK_BUTTON(data), gtk_image_new_from_icon_name(
+        full ? "window-restore-symbolic" : "window-maximize-symbolic", GTK_ICON_SIZE_MENU));
+  }), maximize);
+  g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(css,
+    "#amethyst-caption { background: #101011; padding: 0; border: 0; border-bottom: 1px solid #303032; }"
+    "#amethyst-caption button { background: transparent; padding: 0; margin: 0; color: #eeeeef; border: 0; border-radius: 0; box-shadow: none; min-height: 0; min-width: 0; }"
+    "#amethyst-caption button:hover, #amethyst-caption button:checked { background: #38383c; }"
+    "#amethyst-caption #amethyst-close:hover { background: #c42b38; }", -1, nullptr);
+  gtk_style_context_add_provider_for_screen(gtk_window_get_screen(window),
+      GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  gtk_window_set_titlebar(window, bar);
+  gtk_widget_show_all(bar);
 
   gtk_window_set_default_size(window, 1280, 720);
 

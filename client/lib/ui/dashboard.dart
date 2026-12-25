@@ -159,89 +159,102 @@ class ProgressCard extends StatelessWidget {
     final s = p.Theme.of(context).colorScheme;
     final fraction = total == 0 ? 0.0 : done / total;
     return MotionCard(
-      color: s.primaryContainer,
       radius: 32,
-      padding: const EdgeInsets.all(22),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Прогресс дня',
-                  style: TextStyle(
-                    color: s.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: done.toDouble()),
-                  duration: motionDuration(context, 450),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, value, _) => Text(
-                    '${value.round()} / $total',
-                    style: TextStyle(
-                      color: s.onPrimaryContainer,
-                      fontSize: 38,
-                      height: 1.05,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.6,
-                      fontFeatures: figures,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  total == 0
-                      ? 'Нет задач на этот день'
-                      : done == total
-                      ? 'Всё готово!'
-                      : 'Осталось: ${total - done}',
-                  style: TextStyle(color: s.onPrimaryContainer),
-                ),
-              ],
-            ),
+      padding: EdgeInsets.zero,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: continuous(32),
+          gradient: RadialGradient(
+            center: const Alignment(.76, .06),
+            radius: .74,
+            colors: [
+              s.primary.withValues(alpha: .27),
+              s.primary.withValues(alpha: 0),
+            ],
           ),
-          const SizedBox(width: 14),
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: fraction),
-            duration: motionDuration(context, 480),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, _) => SizedBox(
-              height: 86,
-              width: 86,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  m.CircularProgressIndicator(
-                    value: value,
-                    strokeWidth: 8,
-                    strokeCap: StrokeCap.round,
-                    color: s.primary,
-                    backgroundColor: s.onPrimaryContainer.withValues(
-                      alpha: .12,
-                    ),
-                    semanticsLabel: 'Выполнено',
-                    semanticsValue: '${(fraction * 100).round()}%',
-                  ),
-                  Center(
-                    child: Text(
-                      '${(value * 100).round()}%',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Прогресс дня',
                       style: TextStyle(
-                        color: s.onPrimaryContainer,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 19,
-                        fontFeatures: figures,
+                        color: s.onSurface,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: done.toDouble()),
+                      duration: motionDuration(context, 450),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => Text(
+                        '${value.round()} / $total',
+                        style: TextStyle(
+                          color: s.onSurface,
+                          fontSize: 38,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.6,
+                          fontFeatures: figures,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      total == 0
+                          ? 'Нет задач на этот день'
+                          : done == total
+                          ? 'Всё готово!'
+                          : 'Осталось: ${total - done}',
+                      style: TextStyle(color: s.onSurface),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 14),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: fraction),
+                duration: motionDuration(context, 480),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => SizedBox(
+                  height: 86,
+                  width: 86,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      m.CircularProgressIndicator(
+                        value: value,
+                        strokeWidth: 8,
+                        strokeCap: StrokeCap.round,
+                        color: s.primary,
+                        backgroundColor: s.onSurface.withValues(alpha: .12),
+                        semanticsLabel: 'Выполнено',
+                        semanticsValue: '${(fraction * 100).round()}%',
+                      ),
+                      Center(
+                        child: Text(
+                          '${(value * 100).round()}%',
+                          style: TextStyle(
+                            color: s.onSurface,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 19,
+                            fontFeatures: figures,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -264,19 +277,21 @@ class NextCard extends StatelessWidget {
     final s = p.Theme.of(context).colorScheme;
     return MotionCard(
       radius: 32,
+      padding: const EdgeInsets.all(16),
       onTap: onTap,
       child: Row(
         children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: ShapeDecoration(
-              color: s.primaryContainer,
-              shape: continuous(17),
+          if (MediaQuery.sizeOf(context).width < 700)
+            Container(
+              width: 50,
+              height: 50,
+              decoration: ShapeDecoration(
+                color: s.primaryContainer,
+                shape: continuous(17),
+              ),
+              child: Icon(icon, size: 25, color: s.onPrimaryContainer),
             ),
-            child: Icon(icon, size: 25, color: s.onPrimaryContainer),
-          ),
-          const SizedBox(width: 13),
+          if (MediaQuery.sizeOf(context).width < 700) const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

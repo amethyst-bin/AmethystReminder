@@ -14,6 +14,9 @@ import 'notifications.dart';
 import 'store.dart';
 import 'ui/dashboard.dart';
 import 'ui/motion.dart';
+import 'ui/app_glyphs.dart';
+
+import 'package:prism_ui/icons/icons.dart' show Glyph, GlyphIcon;
 
 const amethyst = Color(0xFF9568CE);
 const icons = <String, IconData>{
@@ -101,6 +104,7 @@ class ReminderApp extends StatelessWidget {
     builder: (context, _) => p.PrismApp(
       title: 'Amethyst Reminder',
       debugShowCheckedModeBanner: false,
+      liquidGlass: store.glass ? p.LiquidGlassQuality.standard : null,
       theme: themeFor(Brightness.light),
       darkTheme: themeFor(Brightness.dark),
       themeMode: store.systemTheme
@@ -313,234 +317,81 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       });
   }
 
-  Widget navItem(
-    String id,
+  bool expanded = false;
+  static const destinations = [
+    ('today', 'Сегодня', AppGlyphs.dashboard),
+    ('all', 'Группы', AppGlyphs.profiles),
+    ('history', 'История', AppGlyphs.clock),
+    ('devices', 'Устройства', AppGlyphs.devices),
+    ('settings', 'Настройки', AppGlyphs.settings),
+  ];
+  int get selected => destinations.indexWhere(
+    (item) => item.$1 == (page == 'group' ? 'all' : page),
+  );
+  void navigate(int i) => go(destinations[i].$1);
+  Widget sidebar() => p.NavigationSidebar(
+    destinations: [
+      for (final item in destinations)
+        p.SidebarDestination(glyph: item.$3, label: item.$2),
+    ],
+    selectedIndex: selected,
+    expanded: expanded,
+    onSelected: navigate,
+    onToggle: () => setState(() => expanded = !expanded),
+  );
+  Widget bottomNav() => p.NavigationDock(
+    destinations: [
+      for (final item in destinations)
+        p.NavigationDockDestination(glyph: item.$3, label: item.$2),
+    ],
+    selectedIndex: selected,
+    onSelected: navigate,
+  );
+  Widget glassButton(
     String label,
-    IconData icon, {
-    String? groupId,
-    Color? color,
+    Glyph glyph,
+    VoidCallback tap, {
+    bool filled = false,
   }) {
-    final selected = page == id && group == groupId;
-    final foreground = selected
-        ? scheme.onPrimaryContainer
-        : scheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: SpringPress(
-        selected: selected,
-        onTap: () => go(id, selectedGroup: groupId),
-        child: AnimatedContainer(
-          duration: motionDuration(context),
-          curve: Curves.easeOutCubic,
-          decoration: ShapeDecoration(
-            color: selected ? scheme.primaryContainer : const Color(0x00000000),
-            shape: continuous(18),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: color ?? foreground),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? foreground : scheme.onSurface,
+    final content = SizedBox.square(
+      dimension: 42,
+      child: Center(
+        child: GlyphIcon(
+          glyph,
+          size: 24,
+          color: filled ? scheme.onPrimary : scheme.onSurface,
+        ),
+      ),
+    );
+    return m.Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        button: true,
+        child: SpringPress(
+          shape: const CircleBorder(),
+          onTap: tap,
+          child: store.glass && !filled
+              ? p.LiquidGlass(
+                  style: p.LiquidGlassStyle.regular(scheme),
+                  child: content,
+                )
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled
+                        ? scheme.primary
+                        : scheme.surfaceContainerHighest,
                   ),
+                  child: content,
                 ),
-              ),
-              AnimatedOpacity(
-                duration: motionDuration(context),
-                opacity: selected ? 1 : 0,
-                child: Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: foreground,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
   }
 
-  Widget sidebar() => Container(
-    width: 244,
-    padding: const EdgeInsets.fromLTRB(17, 26, 17, 16),
-    decoration: BoxDecoration(color: scheme.surfaceContainerLow),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: ShapeDecoration(
-                color: scheme.primary,
-                shape: continuous(15),
-              ),
-              child: Icon(LucideIcons.gem, color: scheme.onPrimary, size: 23),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Amethyst',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    'Reminder',
-                    style: TextStyle(fontSize: 12, letterSpacing: 1.5),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 32),
-        navItem('today', 'Сегодня', LucideIcons.calendarDays),
-        navItem('all', 'Группы', LucideIcons.layoutGrid),
-        navItem('history', 'История', LucideIcons.history),
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Мои группы',
-                style: muted.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            p.IconButton(
-              onPressed: () => editGroup(),
-              icon: const Icon(LucideIcons.plus, size: 18),
-            ),
-          ],
-        ),
-        Expanded(
-          child: ListView(
-            children: [
-              for (final g in store.groups)
-                navItem(
-                  'group',
-                  g.title,
-                  icons[g.icon] ?? LucideIcons.folder,
-                  groupId: g.id,
-                  color: Color(g.data['color'] as int? ?? amethyst.toARGB32()),
-                ),
-            ],
-          ),
-        ),
-        navItem('devices', 'Устройства', LucideIcons.smartphone),
-        navItem('settings', 'Настройки', LucideIcons.settings),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Icon(
-              store.paired && store.enabled
-                  ? LucideIcons.cloud
-                  : LucideIcons.hardDrive,
-              size: 16,
-              color: scheme.primary,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                store.paired ? store.status : 'Только на устройстве',
-                style: muted,
-                maxLines: 2,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-  Widget bottomNav() => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-    child: MotionCard(
-      radius: 34,
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 5),
-      child: Row(
-        children: [
-          for (final item in [
-            ('today', 'Сегодня', LucideIcons.calendarDays),
-            ('all', 'Группы', LucideIcons.layoutGrid),
-            ('history', 'История', LucideIcons.history),
-            ('devices', 'Устройства', LucideIcons.smartphone),
-            ('settings', 'Настройки', LucideIcons.settings),
-          ])
-            Expanded(
-              child: Builder(
-                builder: (context) {
-                  final selected =
-                      page == item.$1 || page == 'group' && item.$1 == 'all';
-                  return SpringPress(
-                    selected: selected,
-                    onTap: () => go(item.$1),
-                    shape: continuous(24),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: motionDuration(context, 260),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            decoration: ShapeDecoration(
-                              shape: continuous(18),
-                              color: selected
-                                  ? scheme.primaryContainer
-                                  : const Color(0x00000000),
-                            ),
-                            child: Icon(
-                              item.$3,
-                              size: 23,
-                              color: selected
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            item.$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: selected
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
   Widget title(String heading, {String? subtitle, Widget? trailing}) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.center,
     children: [
       Expanded(
         child: Column(
@@ -549,9 +400,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Text(
               heading,
               style: const TextStyle(
-                fontSize: 31,
+                fontSize: 24,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -1.1,
+                letterSpacing: -.55,
               ),
             ),
             if (subtitle != null) ...[
@@ -715,7 +566,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ),
             m.PopupMenuButton<String>(
               tooltip: 'Действия',
-              icon: const Icon(LucideIcons.ellipsis, size: 19),
+              icon: GlyphIcon(
+                AppGlyphs.more,
+                size: 22,
+                color: scheme.onSurfaceVariant,
+              ),
               onSelected: (value) {
                 if (value == 'edit') editReminder(r);
                 if (value == 'delete') remove(r);
@@ -752,17 +607,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     ),
   );
 
-  Widget addButton() => MediaQuery.sizeOf(context).width < 380
-      ? m.IconButton.filled(
-          onPressed: () => editReminder(),
-          tooltip: 'Добавить',
-          icon: const Icon(LucideIcons.plus),
-        )
-      : p.FilledButton.icon(
-          onPressed: () => editReminder(),
-          icon: const Icon(LucideIcons.plus, size: 19),
-          label: const Text('Добавить'),
-        );
+  Widget addButton() => glassButton(
+    'Добавить',
+    AppGlyphs.add,
+    () => editReminder(),
+    filled: true,
+  );
 
   Widget today() {
     final all = <({Entry r, DateTime due})>[];
@@ -792,10 +642,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       children: [
         title(
           isToday ? 'Сегодня' : dateLabel(day),
-          subtitle: isToday ? dateLabel(day) : null,
-          trailing: addButton(),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              addButton(),
+              const SizedBox(width: 10),
+              glassButton(
+                showDone ? 'Скрыть выполненные' : 'Показать выполненные',
+                showDone ? AppGlyphs.eye : AppGlyphs.eyeOff,
+                () => setState(() => showDone = !showDone),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 21),
+        const SizedBox(height: 24),
         if (notifier.androidAllowed == false || !notifier.available) ...[
           card(
             p.ListRow(
@@ -813,61 +673,90 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           const SizedBox(height: 12),
         ],
         LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth >= 630
-              ? IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          builder: (context, box) {
+            final calendar = WeekStrip(
+              day: day,
+              onChanged: (value) {
+                if (mounted) setState(() => day = value);
+              },
+            );
+            final schedule = Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Расписание',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (!isToday)
+                  p.TextButton(
+                    onPressed: () => setState(() => day = now),
+                    child: const Text('Сегодня'),
+                  ),
+              ],
+            );
+            final summary = MotionCard(
+              radius: 30,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Expanded(child: progress),
-                      const SizedBox(width: 14),
-                      Expanded(child: nextCard),
+                      GlyphIcon(
+                        AppGlyphs.clock,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 7),
+                      Text('На день', style: muted),
                     ],
                   ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [progress, const SizedBox(height: 12), nextCard],
-                ),
-        ),
-        const SizedBox(height: 14),
-        WeekStrip(
-          day: day,
-          onChanged: (value) {
-            if (mounted) setState(() => day = value);
+                  const SizedBox(height: 12),
+                  Text(
+                    '${pending.length}',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: figures,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('Просрочено: ${late.length}', style: muted),
+                ],
+              ),
+            );
+            final roomy =
+                box.maxWidth >= 720 &&
+                MediaQuery.textScalerOf(context).scale(14) < 18;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (roomy)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 2, child: progress),
+                        const SizedBox(width: 16),
+                        Expanded(child: summary),
+                        const SizedBox(width: 16),
+                        Expanded(child: nextCard),
+                      ],
+                    ),
+                  )
+                else ...[
+                  progress,
+                  const SizedBox(height: 12),
+                  nextCard,
+                ],
+                const SizedBox(height: 16),
+                calendar,
+                const SizedBox(height: 20),
+                schedule,
+              ],
+            );
           },
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Расписание',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.5,
-                ),
-              ),
-            ),
-            if (!isToday)
-              p.TextButton(
-                onPressed: () => setState(() => day = now),
-                child: const Text('Сегодня'),
-              ),
-            m.IconButton(
-              tooltip: showDone ? 'Скрыть выполненные' : 'Показать выполненные',
-              onPressed: () => setState(() => showDone = !showDone),
-              icon: AnimatedSwitcher(
-                duration: motionDuration(context),
-                child: Icon(
-                  showDone ? LucideIcons.eye : LucideIcons.eyeOff,
-                  key: ValueKey(showDone),
-                  color: scheme.primary,
-                  size: 21,
-                ),
-              ),
-            ),
-          ],
         ),
         if (all.isEmpty)
           empty(
@@ -1317,139 +1206,236 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
     ],
   );
+  Widget setting(
+    Glyph glyph,
+    Color tone,
+    String label,
+    Widget control, {
+    String? hint,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+    child: Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: ShapeDecoration(shape: continuous(10), color: tone),
+          child: Center(
+            child: GlyphIcon(glyph, size: 22, color: const Color(0xffffffff)),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              if (hint != null) Text(hint, style: muted),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        control,
+      ],
+    ),
+  );
+  Widget settingsGroup(String label, List<Widget> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 22, 12, 8),
+        child: Text(label, style: muted.copyWith(fontWeight: FontWeight.w600)),
+      ),
+      MotionCard(
+        radius: 22,
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0)
+                m.Divider(
+                  height: 1,
+                  indent: 58,
+                  color: scheme.outlineVariant.withValues(alpha: .45),
+                ),
+              row,
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
   Widget settings() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      title('Настройки', subtitle: 'Amethyst Reminder · 0.1.0'),
-      const SizedBox(height: 24),
-      MotionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(LucideIcons.palette, color: scheme.primary, size: 23),
-                const SizedBox(width: 11),
-                const Expanded(
-                  child: Text(
-                    'Акцент интерфейса',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
-                  ),
-                ),
-              ],
+      title('Настройки'),
+      settingsGroup('Оформление', [
+        setting(
+          AppGlyphs.sun,
+          const Color(0xfff09a23),
+          'Системная тема',
+          p.Switch(
+            value: store.systemTheme,
+            onChanged: (v) => action(() => store.setAppearance(system: v)),
+          ),
+        ),
+        if (!store.systemTheme)
+          setting(
+            AppGlyphs.computer,
+            const Color(0xff59546b),
+            'Тёмная тема',
+            p.Switch(
+              value: store.dark,
+              onChanged: (v) => action(() => store.setAppearance(darkMode: v)),
             ),
-            const SizedBox(height: 15),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final (label, color) in [
-                  ('Аметист', amethyst),
-                  ('Голубой', const Color(0xFF76A5DC)),
-                  ('Мятный', const Color(0xFF6EBAA0)),
-                  ('Персик', const Color(0xFFE59B73)),
-                  ('Роза', const Color(0xFFD98DAA)),
-                  ('Графит', const Color(0xFF94A2B0)),
-                ])
-                  m.Tooltip(
-                    message: label,
-                    child: Semantics(
-                      label: label,
+          ),
+        setting(
+          AppGlyphs.liquidGlass,
+          const Color(0xff318de6),
+          'Liquid Glass',
+          p.Switch(
+            value: store.glass,
+            onChanged: (v) => action(() => store.setEffects(glassEnabled: v)),
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            setting(
+              AppGlyphs.palette,
+              amethyst,
+              'Цвет интерфейса',
+              const SizedBox.shrink(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (i, c) in colors.indexed)
+                    m.Tooltip(
+                      message: const [
+                        'Аметист',
+                        'Голубой',
+                        'Мятный',
+                        'Персик',
+                        'Роза',
+                        'Графит',
+                      ][i],
                       child: SpringPress(
-                        selected: store.accentColor == color.toARGB32(),
+                        selected: store.accentColor == c.toARGB32(),
+                        shape: const CircleBorder(),
                         onTap: () => action(
-                          () => store.setAppearance(accent: color.toARGB32()),
+                          () => store.setAppearance(accent: c.toARGB32()),
                         ),
-                        shape: continuous(17),
                         child: AnimatedContainer(
                           duration: motionDuration(context),
-                          width: 43,
-                          height: 43,
-                          decoration: ShapeDecoration(
-                            color: color,
-                            shape: continuous(
-                              17,
-                              side: BorderSide(
-                                color: store.accentColor == color.toARGB32()
-                                    ? scheme.onSurface
-                                    : const Color(0x00000000),
-                                width: 2,
-                              ),
+                          height: 38,
+                          width: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: c,
+                            border: Border.all(
+                              width: 2,
+                              color: store.accentColor == c.toARGB32()
+                                  ? scheme.onSurface
+                                  : const Color(0x00000000),
                             ),
                           ),
-                          child: store.accentColor == color.toARGB32()
-                              ? const Icon(
-                                  LucideIcons.check,
-                                  size: 21,
-                                  color: Color(0xFF21162C),
+                          child: store.accentColor == c.toARGB32()
+                              ? const Center(
+                                  child: GlyphIcon(
+                                    AppGlyphs.check,
+                                    color: Color(0xff171419),
+                                    size: 22,
+                                  ),
                                 )
                               : null,
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 14),
-      card(
-        Column(
-          children: [
-            p.ListRow(
-              leading: Icon(LucideIcons.monitor, color: scheme.primary),
-              title: const Text('Системная тема'),
-              trailing: p.Switch(
-                value: store.systemTheme,
-                onChanged: (v) => action(() async {
-                  await store.setAppearance(system: v);
-                }),
-              ),
-            ),
-            if (!store.systemTheme)
-              p.ListRow(
-                leading: Icon(LucideIcons.moon, color: scheme.primary),
-                title: const Text('Тёмная тема'),
-                trailing: p.Switch(
-                  value: store.dark,
-                  onChanged: (v) => action(() async {
-                    await store.setAppearance(darkMode: v);
-                  }),
-                ),
-              ),
-            p.ListRow(
-              leading: Icon(LucideIcons.bell, color: scheme.primary),
-              title: const Text('Уведомления'),
-              subtitle: Text(
-                notifier.error ??
-                    (Platform.isAndroid
-                        ? 'Разреши уведомления и точные будильники'
-                        : 'На Linux оставь приложение запущенным'),
-              ),
-              trailing: p.TextButton(
-                onPressed: () => action(notifier.permissions),
-                child: const Text('Настроить'),
+                ],
               ),
             ),
           ],
         ),
+      ]),
+      settingsGroup('Уведомления', [
+        setting(
+          AppGlyphs.bolt,
+          const Color(0xffe95351),
+          'Звук',
+          p.Switch(
+            value: store.sound,
+            onChanged: (v) => action(() => store.setEffects(soundEnabled: v)),
+          ),
+        ),
+        SpringPress(
+          onTap: () => action(() => notifier.preview(store.sound)),
+          child: setting(
+            AppGlyphs.checkCircle,
+            const Color(0xff32a867),
+            'Проверить уведомление',
+            GlyphIcon(
+              AppGlyphs.chevronForward,
+              color: scheme.onSurfaceVariant,
+              size: 18,
+            ),
+          ),
+        ),
+        if (Platform.isAndroid)
+          SpringPress(
+            onTap: () => action(notifier.permissions),
+            child: setting(
+              AppGlyphs.lock,
+              const Color(0xff777782),
+              'Разрешения',
+              GlyphIcon(
+                AppGlyphs.chevronForward,
+                color: scheme.onSurfaceVariant,
+                size: 18,
+              ),
+            ),
+          ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+        child: Text(
+          notifier.error ??
+              (Platform.isLinux
+                  ? 'Оставь приложение запущенным. Звук воспроизводится через аудиосистему Linux.'
+                  : 'Громкость и звук канала можно изменить в настройках Android.'),
+          style: muted,
+        ),
       ),
-      const SizedBox(height: 20),
-      card(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Конфиденциальность',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+      settingsGroup('Синхронизация', [
+        SpringPress(
+          onTap: () => go('devices'),
+          child: setting(
+            AppGlyphs.devices,
+            const Color(0xff3386dc),
+            'Устройства',
+            GlyphIcon(
+              AppGlyphs.chevronForward,
+              color: scheme.onSurfaceVariant,
+              size: 18,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Данные локальных групп хранятся на устройстве. Серверные группы доступны всем доверенным устройствам. Не используй приложение как единственный источник критичных медицинских напоминаний.',
-              style: muted,
-            ),
-          ],
+            hint: store.paired ? store.status : 'Локальный режим',
+          ),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+        child: Text(
+          'Локальные группы остаются на устройстве. Серверные группы доступны доверенным устройствам. Для критически важных напоминаний используй резервный будильник.',
+          style: muted,
         ),
       ),
     ],
@@ -1464,39 +1450,49 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       'devices' => devices(),
       _ => settings(),
     };
+    final canvas = scheme.brightness == Brightness.dark
+        ? const Color(0xff000000)
+        : scheme.surfaceContainerLow;
     return m.Scaffold(
-      backgroundColor: scheme.surfaceContainerLow,
+      backgroundColor: canvas,
       body: p.Surface(
-        color: scheme.surfaceContainerLow,
+        color: canvas,
         child: SafeArea(
           child: Row(
             children: [
               if (wide) sidebar(),
               Expanded(
-                child: Column(
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Expanded(
-                      child: PageMotion(
-                        child: Align(
-                          key: ValueKey('$page/$group'),
-                          alignment: Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1020),
-                            child: ListView(
-                              key: PageStorageKey('$page/$group'),
-                              padding: EdgeInsets.fromLTRB(
-                                wide ? 26 : 16,
-                                wide ? 28 : 18,
-                                wide ? 32 : 16,
-                                24,
-                              ),
-                              children: [content],
+                    PageMotion(
+                      child: Align(
+                        key: ValueKey('$page/$group'),
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1180),
+                          child: ListView(
+                            key: PageStorageKey('$page/$group'),
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              14,
+                              16,
+                              wide
+                                  ? 24
+                                  : p.NavigationDock.insetOf(context) + 24,
                             ),
+                            children: [content],
                           ),
                         ),
                       ),
                     ),
-                    if (!wide) bottomNav(),
+                    if (!wide)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: bottomNav(),
+                      ),
                   ],
                 ),
               ),
