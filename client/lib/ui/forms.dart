@@ -219,7 +219,15 @@ class FormLine extends StatelessWidget {
         ),
       ),
     );
-    return tap == null ? row : SpringPress(onTap: tap!, child: row);
+    return tap == null
+        ? row
+        : p.PressSurface(
+            fill: const Color(0x00000000),
+            shape: continuous(16),
+            onPressed: tap,
+            childFills: true,
+            child: row,
+          );
   }
 }
 
@@ -360,8 +368,11 @@ Widget moreMenu(List<p.PopupMenuItem> items) => p.PopupAnchor(
   bare: true,
   targetBuilder: (open) => m.Tooltip(
     message: 'Действия',
-    child: SpringPress(
-      onTap: open,
+    child: p.PressSurface(
+      fill: const Color(0x00000000),
+      shape: continuous(18),
+      onPressed: open,
+      childFills: true,
       child: const Pane(
         radius: 18,
         child: SizedBox.square(

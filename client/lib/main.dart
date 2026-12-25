@@ -295,22 +295,23 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> remove(Entry e) async {
-    final yes = await m.showDialog<bool>(
+    final yes = await p.showFloatingDialog<bool>(
       context: context,
-      builder: (ctx) => m.AlertDialog(
-        title: Text('Удалить «${e.title}»?'),
-        content: Text(
+      child: p.AlertDialog(
+        title: 'Удалить «${e.title}»?',
+        destructive: true,
+        child: Text(
           e.kind == 'group'
               ? 'Напоминания этой группы также будут удалены.'
               : 'Это удалит расписание напоминания.',
         ),
         actions: [
-          m.TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+          p.TextButton(
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Отмена'),
           ),
-          m.FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+          p.TextButton(
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Удалить'),
           ),
         ],
@@ -323,26 +324,24 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> copyGroup(Entry e) async {
-    final yes = await m.showDialog<bool>(
+    final yes = await p.showFloatingDialog<bool>(
       context: context,
-      builder: (ctx) => m.AlertDialog(
-        title: Text(
-          e.shared
-              ? 'Создать локальную копию?'
-              : 'Копировать группу на сервер?',
-        ),
-        content: Text(
+      child: p.AlertDialog(
+        title: e.shared
+            ? 'Создать локальную копию?'
+            : 'Копировать группу на сервер?',
+        child: Text(
           e.shared
               ? 'Копия будет храниться только здесь. Оригинал и его история останутся на сервере.'
               : 'Названия, заметки и расписания копии станут доступны всем доверенным устройствам. История выполнения останется в оригинале.',
         ),
         actions: [
           p.TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Отмена'),
           ),
-          p.FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+          p.TextButton(
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Копировать'),
           ),
         ],
@@ -1250,9 +1249,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(14, 22, 12, 8),
         child: Text(label, style: muted.copyWith(fontWeight: FontWeight.w600)),
       ),
-      MotionCard(
+      Pane(
         radius: 22,
-        padding: EdgeInsets.zero,
         child: Column(
           children: [
             for (final (i, row) in rows.indexed) ...[

@@ -139,6 +139,34 @@ void main() {
     });
   }
 
+  testWidgets(
+    'desktop form validates and cancels without changing the schedule',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const m.Size(920, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final store = fixture()..glass = false;
+      await tester.pumpWidget(
+        ReminderApp(store: store, notifier: _SilentNotifier()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Добавить'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditorPanel), findsOneWidget);
+      await tester.tap(find.byTooltip('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Введи название'), findsOneWidget);
+      await tester.tap(find.byTooltip('Закрыть').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditorPanel), findsNothing);
+      expect(store.reminders, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const m.SizedBox.shrink());
+      store.dispose();
+    },
+  );
+
   testWidgets('mobile editor saves through modal sheet', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const m.Size(390, 844);
