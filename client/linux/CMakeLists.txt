@@ -73,6 +73,17 @@ set_target_properties(${BINARY_NAME}
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+# flutter_secure_storage_linux 1.2.3 bundles an older nlohmann/json header.
+# Clang's newer literal-operator warning is not an application code error.
+# Keep -Werror for all other warnings and targets.
+if(TARGET flutter_secure_storage_linux_plugin AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag("-Wno-error=deprecated-literal-operator" AMETHYST_HAS_LITERAL_WARNING)
+  if(AMETHYST_HAS_LITERAL_WARNING)
+    target_compile_options(flutter_secure_storage_linux_plugin PRIVATE -Wno-error=deprecated-literal-operator)
+  endif()
+endif()
+
 
 
 # === Installation ===
