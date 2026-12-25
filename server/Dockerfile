@@ -3,7 +3,7 @@ WORKDIR /src
 COPY go.mod main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /amethyst-server .
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN addgroup -S amethyst && adduser -S -G amethyst amethyst && mkdir -p /data && chown amethyst:amethyst /data
 COPY --from=build /amethyst-server /usr/local/bin/amethyst-server
 USER amethyst
