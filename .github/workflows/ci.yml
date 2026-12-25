@@ -24,7 +24,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go build -trimpath -o amethyst-server .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: amethyst-server-linux-amd64
           path: server/amethyst-server
@@ -61,7 +61,7 @@ jobs:
         if: matrix.platform == 'android'
         working-directory: client
         run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'android'
         with:
           name: amethyst-reminder-android-debug
@@ -72,7 +72,7 @@ jobs:
         run: |
           flutter build linux --release
           tar -C build/linux/x64/release/bundle -czf amethyst-reminder-linux-x64.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'linux'
         with:
           name: amethyst-reminder-linux-x64
