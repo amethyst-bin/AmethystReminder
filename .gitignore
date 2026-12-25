@@ -16,3 +16,6 @@ client/amethyst-reminder-linux-x64.tar.gz
 .idea/
 .vscode/
 .DS_Store
+
+client/.prism_compat/
+client/pubspec_overrides.yaml

@@ -34,6 +34,7 @@ Never run `docker compose down -v` unless you intend to delete your data.
 ## Notifications
 Android schedules local notifications up to a 30-day horizon (maximum 400),
 refreshed when the app is opened. Exact alarms require the user to grant them.
+A server enrollment secret can also be used from the Devices menu to revoke a lost device.
 Android WorkManager polls the remote mailbox roughly every 15 minutes or later;
 delivery can be delayed by battery restrictions, network or force-stop. Local
 alarms do not require a server. Background polling only handles addressed

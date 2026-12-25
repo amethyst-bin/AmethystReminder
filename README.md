@@ -12,24 +12,23 @@ on it for important reminders.
 - Local and shared groups with independent colors and Lucide icons.
 - Notes, editing, search, deletion and completion history with a device name.
 - Optional HTTPS sync with a durable outbox and per-device authentication.
-- Rename trusted devices and send reminders to another device's inbox.
+- Rename or revoke trusted devices and send reminders to another device's inbox.
 - Local Android notifications, Android background mailbox polling, Linux desktop notifications while running.
 - Light/dark/system appearance.
 
 ## Run the client
 Install Flutter 3.47+ and the Android SDK or Linux toolchain
 (`clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev`
-on Debian/Ubuntu). On Arch, install the equivalent packages.
+on Debian/Ubuntu). On Arch, install the equivalent packages. Linux pairing requires a running Secret Service provider (e.g. GNOME Keyring) to securely store its device token.
 
 ```sh
+bash scripts/bootstrap-client.sh
 cd client
-flutter pub get
 flutter run -d linux
 # Or connect an Android device and run flutter run -d <device-id>.
 ```
 
-To regenerate ignored Gradle wrapper files and install dependencies, run `bash scripts/bootstrap-client.sh` from the
-repository root before running Flutter. Builds are configured in GitHub Actions;
+The bootstrap script regenerates ignored Gradle wrapper files and applies a small project-local import compatibility patch to Prism UI 0.2.0. Run it before Flutter builds. Builds are configured in GitHub Actions;
 download APK and Linux bundle artifacts from a successful Actions run.
 
 ## Run your own sync server
@@ -39,7 +38,7 @@ for HTTPS. All devices paired to that server share one trusted workspace.
 Local groups stay local even when sync is enabled. Shared groups are created
 explicitly after pairing. Sync can be paused; local changes are kept and replayed
 when it resumes. Group storage type is fixed at creation to prevent accidental
-upload of private content.
+upload of private content. Explicitly copy a group to shared or local storage when needed.
 
 ## Project structure
 
