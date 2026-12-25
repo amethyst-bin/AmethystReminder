@@ -24,9 +24,10 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go build -trimpath -o amethyst-server .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: amethyst-server-linux-amd64
+          archive: false
+          if-no-files-found: error
           path: server/amethyst-server
 
   client:
@@ -61,19 +62,24 @@ jobs:
         if: matrix.platform == 'android'
         working-directory: client
         run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Name APK for direct download
+        if: matrix.platform == 'android'
+        run: mv client/build/app/outputs/flutter-apk/app-debug.apk client/amethyst-reminder-android-debug.apk
+      - uses: actions/upload-artifact@v7.0.2
         if: matrix.platform == 'android'
         with:
-          name: amethyst-reminder-android-debug
-          path: client/build/app/outputs/flutter-apk/app-debug.apk
+          archive: false
+          if-no-files-found: error
+          path: client/amethyst-reminder-android-debug.apk
       - name: Build Linux bundle
         if: matrix.platform == 'linux'
         working-directory: client
         run: |
           flutter build linux --release
           tar -C build/linux/x64/release/bundle -czf amethyst-reminder-linux-x64.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: matrix.platform == 'linux'
         with:
-          name: amethyst-reminder-linux-x64
+          archive: false
+          if-no-files-found: error
           path: client/amethyst-reminder-linux-x64.tar.gz

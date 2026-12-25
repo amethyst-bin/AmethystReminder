@@ -11,7 +11,7 @@ on it for important reminders.
 - Adaptive dashboard with a weekly calendar, animated completion progress, upcoming reminder and grouped schedule.
 - One-time, daily and weekly repeats; light/dark/system themes, configurable local accent color and reduced-motion support.
 - Local and shared groups with independent colors and Lucide icons.
-- Notes, editing, search, deletion and completion history with a device name.
+- Search and glass group filters, editing, notes and completion marks with a device name. Manage devices in Settings → Devices.
 - Optional HTTPS sync with a durable outbox and per-device authentication.
 - Rename or revoke trusted devices and send reminders to another device's inbox.
 - Local Android notifications, Android background mailbox polling, Linux desktop notifications while running.
@@ -30,7 +30,7 @@ flutter run -d linux
 ```
 
 The bootstrap script regenerates ignored Gradle wrapper files and applies a small project-local import compatibility patch to Prism UI 0.2.0. Run it before Flutter builds. Builds are configured in GitHub Actions;
-download APK and Linux bundle artifacts from a successful Actions run.
+download the debug APK, Linux tar.gz and server executable directly from a successful Actions run without an outer ZIP. After downloading the server binary, run `chmod +x amethyst-server` before starting it.
 
 ## Run your own sync server
 See [VPS setup](docs/deployment.md). Docker Compose includes a Go server and Caddy

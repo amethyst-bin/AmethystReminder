@@ -39,18 +39,6 @@ class ReminderStore extends ChangeNotifier {
             entries[e.groupId]?.deleted == false,
       )
       .toList();
-  List<Entry> get history =>
-      entries.values
-          .where(
-            (e) =>
-                e.kind == 'completion' && !e.deleted && e.data['done'] == true,
-          )
-          .toList()
-        ..sort(
-          (a, b) => (b.data['completedAt'] as String? ?? '').compareTo(
-            a.data['completedAt'] as String? ?? '',
-          ),
-        );
   bool get paired => url.isNotEmpty && token.isNotEmpty;
 
   Future<void> open() async {

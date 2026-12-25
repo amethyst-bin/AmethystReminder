@@ -226,7 +226,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (mounted)
+      setState(() {
+        if (group != null && store.entries[group]?.deleted != false)
+          group = null;
+      });
   }
 
   Future<void> _tick() async {
@@ -262,11 +266,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   p.ColorScheme get scheme => p.Theme.of(context).colorScheme;
   TextStyle get muted =>
       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
-  void go(String value, {String? selectedGroup}) => setState(() {
-    page = value;
-    group = selectedGroup;
-    search = '';
-  });
+  static const subpages = {'devices', 'appearance', 'alerts', 'privacy'};
+  void go(String value) {
+    if (value == page) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      page = value;
+      group = null;
+      search = '';
+    });
+  }
+
   Future<void> editReminder([Entry? e]) async {
     if (store.groups.isEmpty) {
       await editGroup();
@@ -319,7 +329,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     );
     if (yes == true) {
       await action(() => store.delete(e));
-      if (e.kind == 'group' && group == e.id && mounted) go('all');
+      if (e.kind == 'group' && group == e.id && mounted)
+        setState(() => group = null);
     }
   }
 
@@ -350,7 +361,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (yes == true)
       await action(() async {
         final id = await store.copyGroup(e);
-        if (mounted) go('group', selectedGroup: id);
+        if (mounted) setState(() => group = id);
       });
   }
 
@@ -358,12 +369,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   static const destinations = [
     ('today', 'Сегодня', AppGlyphs.dashboard),
     ('all', 'Группы', AppGlyphs.profiles),
-    ('history', 'История', AppGlyphs.clock),
-    ('devices', 'Устройства', AppGlyphs.devices),
     ('settings', 'Настройки', AppGlyphs.settings),
   ];
   int get selected => destinations.indexWhere(
-    (item) => item.$1 == (page == 'group' ? 'all' : page),
+    (item) => item.$1 == (subpages.contains(page) ? 'settings' : page),
   );
   void navigate(int i) => go(destinations[i].$1);
   Widget sidebar() => p.NavigationSidebar(
@@ -828,124 +837,80 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     );
   }
 
-  Widget groupTile(Entry g) {
-    final col = Color(g.data['color'] as int? ?? amethyst.toARGB32());
-    final count = store.reminders.where((r) => r.groupId == g.id).length;
-    return MotionCard(
-      radius: 25,
-      onTap: () => go('group', selectedGroup: g.id),
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget categories(List<Entry> groups, Entry? active) => LayoutBuilder(
+    builder: (context, box) {
+      // Keep the selected group visible even when the list is much wider than the screen.
+      final slots =
+          ((box.maxWidth - 44) / MediaQuery.textScalerOf(context).scale(92))
+              .floor()
+              .clamp(2, 7);
+      final visible = groups.take(slots - 1).toList();
+      if (active != null && !visible.contains(active)) visible.last = active;
+      return Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: ShapeDecoration(
-                  color: col.withValues(alpha: .18),
-                  shape: continuous(16),
-                ),
-                child: reminderIcon(g.icon, col, 22),
+          Expanded(
+            child: p.SegmentedControl<String>(
+              segments: [('', 'Все'), for (final g in visible) (g.id, g.title)],
+              value: active?.id ?? '',
+              onChanged: (id) => setState(() => group = id.isEmpty ? null : id),
+            ),
+          ),
+          const SizedBox(width: 8),
+          moreMenu([
+            p.PopupMenuItem(
+              label: 'Создать группу',
+              glyph: AppGlyphs.add,
+              onPressed: () => editGroup(),
+            ),
+            if (active != null) ...[
+              p.PopupMenuItem(
+                label: 'Изменить группу',
+                glyph: AppGlyphs.edit,
+                onPressed: () => editGroup(active),
               ),
-              const Spacer(),
-              Icon(
-                g.shared ? LucideIcons.cloud : LucideIcons.hardDrive,
-                size: 17,
-                color: scheme.onSurfaceVariant,
-                semanticLabel: g.shared ? 'На сервере' : 'Локальная',
+              if (active.shared || store.paired)
+                p.PopupMenuItem(
+                  label: active.shared ? 'Локальная копия' : 'Копия на сервер',
+                  glyph: AppGlyphs.copy,
+                  onPressed: () => copyGroup(active),
+                ),
+              p.PopupMenuItem(
+                label: 'Удалить группу',
+                glyph: AppGlyphs.delete,
+                danger: true,
+                onPressed: () => remove(active),
               ),
             ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            g.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
-          ),
-          const SizedBox(height: 4),
-          Text('Задач: $count', style: muted),
+            for (final g in groups)
+              p.PopupMenuItem(
+                label: g.title,
+                subtitle: g.shared ? 'Сервер' : 'Локально',
+                checked: g.id == active?.id,
+                onPressed: () => setState(() => group = g.id),
+              ),
+          ]),
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 
   Widget all() {
-    final g = store.entries[group];
+    final groups = store.groups;
+    final active = groups.where((g) => g.id == group).firstOrNull;
+    final query = search.trim().toLowerCase();
     final rs =
         store.reminders
             .where(
               (r) =>
-                  (group == null || r.groupId == group) &&
-                  r.title.toLowerCase().contains(search.toLowerCase()),
+                  (active == null || r.groupId == active.id) &&
+                  r.title.toLowerCase().contains(query),
             )
             .toList()
           ..sort((a, b) => a.due.compareTo(b.due));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        title(
-          g?.title ?? 'Все напоминания',
-          subtitle: g == null
-              ? 'Группы и расписания'
-              : g.shared
-              ? 'Синхронизируемая группа'
-              : 'Локальная группа',
-          trailing: addButton(),
-        ),
-        const SizedBox(height: 20),
-        if (g != null)
-          Wrap(
-            spacing: 8,
-            children: [
-              p.TextButton(
-                onPressed: () => go('all'),
-                child: const Text('Все группы'),
-              ),
-              p.TextButton(
-                onPressed: () => editGroup(g),
-                child: const Text('Изменить группу'),
-              ),
-              if (g.shared || store.paired)
-                p.TextButton(
-                  onPressed: () => copyGroup(g),
-                  child: Text(g.shared ? 'Локальная копия' : 'Копия на сервер'),
-                ),
-              p.TextButton(
-                onPressed: () => remove(g),
-                child: const Text('Удалить группу'),
-              ),
-            ],
-          )
-        else ...[
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Мои группы',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-                ),
-              ),
-              p.TextButton(
-                onPressed: () => editGroup(),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GlyphIcon(AppGlyphs.add, size: 18),
-                    Text('Группа'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ResponsiveCards(
-            minWidth: 155,
-            children: [for (final g in store.groups) groupTile(g)],
-          ),
-        ],
+        title('Группы', trailing: addButton()),
         const SizedBox(height: 16),
         Pane(
           radius: 22,
@@ -956,45 +921,29 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             onChanged: (v) => setState(() => search = v),
           ),
         ),
-        const SizedBox(height: 20),
-        section('Напоминания', rs.length),
+        const SizedBox(height: 12),
+        if (groups.isNotEmpty)
+          categories(groups, active)
+        else
+          p.TextButton(
+            onPressed: () => editGroup(),
+            child: const Text('Создать группу'),
+          ),
+        const SizedBox(height: 8),
+        section(active?.title ?? 'Все напоминания', rs.length),
         if (rs.isEmpty)
           empty(
             LucideIcons.listTodo,
-            'Нет напоминаний',
-            'Создай напоминание или выбери другую группу.',
+            query.isEmpty ? 'Нет напоминаний' : 'Ничего не найдено',
+            query.isEmpty
+                ? 'Добавь напоминание с помощью плюса.'
+                : 'Измени запрос или выбери другую группу.',
           ),
         for (final r in rs) row(r, null),
       ],
     );
   }
 
-  Widget history() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      title('История', subtitle: 'Кто и когда отметил выполнение'),
-      const SizedBox(height: 24),
-      if (store.history.isEmpty)
-        empty(
-          LucideIcons.history,
-          'История пока пуста',
-          'Выполненные напоминания появятся здесь.',
-        ),
-      for (final e in store.history)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 9),
-          child: card(
-            p.ListRow(
-              leading: GlyphIcon(AppGlyphs.checkCircle, color: scheme.primary),
-              title: Text(e.title),
-              subtitle: Text(
-                '${e.actorName.isEmpty ? 'Это устройство' : e.actorName} · ${dateLabel(DateTime.parse(e.data['completedAt'] as String).toLocal())} ${timeLabel(DateTime.parse(e.data['completedAt'] as String).toLocal())}',
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
   Future<void> rename(String id, String old) async {
     final name = await inputDialog('Имя устройства', 'Имя', initial: old);
     if (name != null) await action(() => store.renameDevice(id, name));
@@ -1066,15 +1015,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Widget devices() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      title(
+      detailHeader(
         'Устройства',
-        subtitle: 'Доверенное пространство синхронизации',
         trailing: store.paired
-            ? p.FilledButton.icon(
-                onPressed: () => sendDialog(),
-                icon: const GlyphIcon(AppGlyphs.send, size: 19),
-                label: const Text('Напомнить'),
-              )
+            ? glassButton('Напомнить', AppGlyphs.send, () => sendDialog())
             : null,
       ),
       const SizedBox(height: 24),
@@ -1267,11 +1211,88 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ),
     ],
   );
+  Widget detailHeader(String label, {Widget? trailing}) => Row(
+    children: [
+      glassButton('Назад', AppGlyphs.chevronBack, () => go('settings')),
+      const SizedBox(width: 12),
+      Expanded(child: title(label, trailing: trailing)),
+    ],
+  );
+
+  Widget settingLink(
+    String id,
+    String label,
+    Glyph glyph,
+    Color color,
+    String? hint,
+  ) => p.PressSurface(
+    shape: continuous(18),
+    fill: const Color(0x00000000),
+    childFills: true,
+    onPressed: () => go(id),
+    child: setting(
+      glyph,
+      color,
+      label,
+      GlyphIcon(
+        AppGlyphs.chevronForward,
+        size: 17,
+        color: scheme.onSurfaceVariant,
+      ),
+      hint: hint,
+    ),
+  );
+
   Widget settings() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       title('Настройки'),
-      settingsGroup('Оформление', [
+      settingsGroup('Приложение', [
+        settingLink(
+          'appearance',
+          'Оформление',
+          AppGlyphs.palette,
+          Color(store.accentColor),
+          store.systemTheme
+              ? 'Системная тема'
+              : store.dark
+              ? 'Тёмная тема'
+              : 'Светлая тема',
+        ),
+        settingLink(
+          'alerts',
+          'Уведомления',
+          AppGlyphs.bolt,
+          const Color(0xffe95351),
+          store.sound ? 'Со звуком' : 'Без звука',
+        ),
+      ]),
+      settingsGroup('Синхронизация', [
+        settingLink(
+          'devices',
+          'Устройства',
+          AppGlyphs.devices,
+          const Color(0xff3386dc),
+          store.paired ? store.status : 'Локальный режим',
+        ),
+      ]),
+      settingsGroup('Другое', [
+        settingLink(
+          'privacy',
+          'Конфиденциальность',
+          AppGlyphs.lock,
+          const Color(0xff657482),
+          null,
+        ),
+      ]),
+    ],
+  );
+
+  Widget appearance() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      detailHeader('Оформление'),
+      settingsGroup('Тема', [
         setting(
           AppGlyphs.sun,
           const Color(0xfff09a23),
@@ -1363,7 +1384,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
         ),
       ]),
-      settingsGroup('Уведомления', [
+    ],
+  );
+  Widget alerts() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      detailHeader('Уведомления'),
+      settingsGroup('Оповещения', [
         setting(
           AppGlyphs.bolt,
           const Color(0xffe95351),
@@ -1411,26 +1438,32 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           style: muted,
         ),
       ),
-      settingsGroup('Синхронизация', [
-        SpringPress(
-          onTap: () => go('devices'),
-          child: setting(
-            AppGlyphs.devices,
-            const Color(0xff3386dc),
-            'Устройства',
-            GlyphIcon(
-              AppGlyphs.chevronForward,
-              color: scheme.onSurfaceVariant,
-              size: 18,
-            ),
-            hint: store.paired ? store.status : 'Локальный режим',
-          ),
+    ],
+  );
+  Widget privacy() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      detailHeader('Конфиденциальность'),
+      settingsGroup('Хранение данных', [
+        setting(
+          AppGlyphs.lock,
+          const Color(0xff657482),
+          'На устройстве',
+          const SizedBox.shrink(),
+          hint: 'Локальные группы остаются на этом устройстве.',
+        ),
+        setting(
+          AppGlyphs.devices,
+          const Color(0xff3386dc),
+          'На сервере',
+          const SizedBox.shrink(),
+          hint: 'Общие группы доступны всем доверенным устройствам. Сквозного шифрования нет.',
         ),
       ]),
       Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+        padding: const EdgeInsets.all(14),
         child: Text(
-          'Локальные группы остаются на устройстве. Серверные группы доступны доверенным устройствам. Для критически важных напоминаний используй резервный будильник.',
+          'Для критически важных напоминаний используй резервный будильник.',
           style: muted,
         ),
       ),
@@ -1441,58 +1474,66 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final content = switch (page) {
       'today' => today(),
-      'all' || 'group' => all(),
-      'history' => history(),
+      'all' => all(),
+      'appearance' => appearance(),
+      'alerts' => alerts(),
+      'privacy' => privacy(),
       'devices' => devices(),
       _ => settings(),
     };
     final canvas = scheme.brightness == Brightness.dark
         ? const Color(0xff000000)
         : scheme.surfaceContainerLow;
-    return m.Scaffold(
-      backgroundColor: canvas,
-      body: p.Surface(
-        color: canvas,
-        child: SafeArea(
-          child: Row(
-            children: [
-              if (wide) sidebar(),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PageMotion(
-                      child: Align(
-                        key: ValueKey('$page/$group'),
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1180),
-                          child: ListView(
-                            key: PageStorageKey('$page/$group'),
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              14,
-                              16,
-                              wide
-                                  ? 24
-                                  : p.NavigationDock.insetOf(context) + 24,
+    return PopScope<Object?>(
+      canPop: !subpages.contains(page),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && subpages.contains(page)) go('settings');
+      },
+      child: m.Scaffold(
+        backgroundColor: canvas,
+        body: p.Surface(
+          color: canvas,
+          child: SafeArea(
+            child: Row(
+              children: [
+                if (wide) sidebar(),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PageMotion(
+                        child: Align(
+                          key: ValueKey(page),
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1180),
+                            child: ListView(
+                              key: PageStorageKey(page),
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                wide
+                                    ? 24
+                                    : p.NavigationDock.insetOf(context) + 24,
+                              ),
+                              children: [content],
                             ),
-                            children: [content],
                           ),
                         ),
                       ),
-                    ),
-                    if (!wide)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: bottomNav(),
-                      ),
-                  ],
+                      if (!wide)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: bottomNav(),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
