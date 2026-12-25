@@ -8,7 +8,8 @@ for trusted devices. No required account, cloud service, advertising or analytic
 on it for important reminders.
 
 ## Features
-- Daily schedule with completion progress; one-time, daily and weekly repeats.
+- Adaptive dashboard with a weekly calendar, animated completion progress, upcoming reminder and grouped schedule.
+- One-time, daily and weekly repeats; light/dark/system themes, configurable local accent color and reduced-motion support.
 - Local and shared groups with independent colors and Lucide icons.
 - Notes, editing, search, deletion and completion history with a device name.
 - Optional HTTPS sync with a durable outbox and per-device authentication.
@@ -49,6 +50,8 @@ docs/      Deployment and synchronization design
 scripts/   Build/scaffolding helpers
 .github/   Tests, builds and issue templates
 ```
+
+The visual direction is inspired by the open-source [FlClash](https://github.com/concord-net/FlClash) project, using the same Prism UI library. The reminder-specific layouts and motion widgets are in `client/lib/ui/`; the app does not import FlClash’s proxy engine, assets or networking code.
 
 Read [protocol v1](docs/protocol.md), [security](SECURITY.md) and
 [contributing](CONTRIBUTING.md).

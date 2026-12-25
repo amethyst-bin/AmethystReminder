@@ -25,6 +25,7 @@ class ReminderStore extends ChangeNotifier {
       url = '',
       token = '';
   int cursor = 0;
+  int accentColor = 0xFF9568CE;
   bool enabled = false, syncing = false, dark = false, systemTheme = true;
   String status = 'Локальный режим';
   List<Entry> get groups =>
@@ -88,6 +89,12 @@ class ReminderStore extends ChangeNotifier {
       enabled = j['enabled'] == true;
       dark = j['dark'] == true;
       systemTheme = j['systemTheme'] != false;
+      final savedAccent = j['accentColor'];
+      if (savedAccent is int &&
+          savedAccent >= 0xFF000000 &&
+          savedAccent <= 0xFFFFFFFF) {
+        accentColor = savedAccent;
+      }
     }
     if (url.isNotEmpty) {
       try {
@@ -128,6 +135,7 @@ class ReminderStore extends ChangeNotifier {
       'enabled': enabled,
       'dark': dark,
       'systemTheme': systemTheme,
+      'accentColor': accentColor,
     });
     final write = _writes.catchError((Object _) {}).then((_) async {
       final tmp = File('${_file.path}.tmp');
@@ -243,9 +251,15 @@ class ReminderStore extends ChangeNotifier {
     await sync();
   }
 
-  Future<void> setAppearance({bool? system, bool? darkMode}) async {
+  Future<void> setAppearance({
+    bool? system,
+    bool? darkMode,
+    int? accent,
+  }) async {
     systemTheme = system ?? systemTheme;
     dark = darkMode ?? dark;
+    if (accent != null && accent >= 0xFF000000 && accent <= 0xFFFFFFFF)
+      accentColor = accent;
     await persist();
     notifyListeners();
   }

@@ -12,6 +12,8 @@ import 'background.dart';
 import 'model.dart';
 import 'notifications.dart';
 import 'store.dart';
+import 'ui/dashboard.dart';
+import 'ui/motion.dart';
 
 const amethyst = Color(0xFF9568CE);
 const icons = <String, IconData>{
@@ -75,25 +77,32 @@ class ReminderApp extends StatelessWidget {
   const ReminderApp({super.key, required this.store, required this.notifier});
   final ReminderStore store;
   final RemindersNotifier notifier;
+  // Stable theme objects prevent each sync tick from restarting theme motion.
+  static final _themes = <(int, Brightness), p.ThemeData>{};
+  p.ThemeData themeFor(Brightness brightness) {
+    final key = (store.accentColor, brightness);
+    // Limit the cache if a configuration file was manually customized.
+    if (_themes.length > 16) _themes.clear();
+    return _themes.putIfAbsent(
+      key,
+      () => p.ThemeData(
+        colorScheme: p.ColorScheme.fromSeed(
+          seedColor: Color(store.accentColor),
+          style: p.ColorStyle.soft,
+          brightness: brightness,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
     builder: (context, _) => p.PrismApp(
       title: 'Amethyst Reminder',
       debugShowCheckedModeBanner: false,
-      theme: p.ThemeData(
-        colorScheme: p.ColorScheme.fromSeed(
-          seedColor: amethyst,
-          style: p.ColorStyle.soft,
-        ),
-      ),
-      darkTheme: p.ThemeData(
-        colorScheme: p.ColorScheme.fromSeed(
-          seedColor: amethyst,
-          style: p.ColorStyle.soft,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: themeFor(Brightness.light),
+      darkTheme: themeFor(Brightness.dark),
       themeMode: store.systemTheme
           ? p.ThemeMode.system
           : store.dark
@@ -113,10 +122,18 @@ class ReminderApp extends StatelessWidget {
         child: m.Theme(
           data: m.ThemeData(
             colorScheme: m.ColorScheme.fromSeed(
-              seedColor: amethyst,
+              seedColor: Color(store.accentColor),
               brightness: p.Theme.of(context).brightness,
             ),
             useMaterial3: true,
+            dialogTheme: m.DialogThemeData(shape: continuous(30)),
+            inputDecorationTheme: m.InputDecorationThemeData(
+              filled: true,
+              border: m.OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+            ),
           ),
           child: m.ScaffoldMessenger(child: child!),
         ),
@@ -214,9 +231,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if (store.groups.isEmpty) return;
     }
     if (!mounted) return;
-    final result = await m.showDialog<Entry>(
-      context: context,
-      builder: (_) => ReminderEditor(
+    final result = await showEditor<Entry>(
+      context,
+      (_) => ReminderEditor(
         groups: store.groups,
         existing: e,
         initialGroup: group,
@@ -228,9 +245,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> editGroup([Entry? e]) async {
-    final result = await m.showDialog<Entry>(
-      context: context,
-      builder: (_) => GroupEditor(existing: e, paired: store.paired),
+    final result = await showEditor<Entry>(
+      context,
+      (_) => GroupEditor(existing: e, paired: store.paired),
     );
     if (result != null) await action(() => store.change(result));
   }
@@ -304,44 +321,46 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     Color? color,
   }) {
     final selected = page == id && group == groupId;
+    final foreground = selected
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: m.Material(
-        color: selected ? scheme.primaryContainer : const Color(0x00000000),
-        borderRadius: BorderRadius.circular(14),
-        child: m.InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => go(id, selectedGroup: groupId),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 19,
-                  color:
-                      color ??
-                      (selected ? scheme.primary : scheme.onSurfaceVariant),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: scheme.onSurface,
-                    ),
+      child: SpringPress(
+        selected: selected,
+        onTap: () => go(id, selectedGroup: groupId),
+        child: AnimatedContainer(
+          duration: motionDuration(context),
+          curve: Curves.easeOutCubic,
+          decoration: ShapeDecoration(
+            color: selected ? scheme.primaryContainer : const Color(0x00000000),
+            shape: continuous(18),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: color ?? foreground),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? foreground : scheme.onSurface,
                   ),
                 ),
-                if (selected)
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: 16,
-                    color: scheme.primary,
-                  ),
-              ],
-            ),
+              ),
+              AnimatedOpacity(
+                duration: motionDuration(context),
+                opacity: selected ? 1 : 0,
+                child: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: foreground,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -349,12 +368,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Widget sidebar() => Container(
-    width: 254,
+    width: 244,
     padding: const EdgeInsets.fromLTRB(17, 26, 17, 16),
-    decoration: BoxDecoration(
-      color: scheme.surfaceContainerLow,
-      border: Border(right: BorderSide(color: scheme.outlineVariant)),
-    ),
+    decoration: BoxDecoration(color: scheme.surfaceContainerLow),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -363,9 +379,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: scheme.primary,
-                borderRadius: BorderRadius.circular(13),
+                shape: continuous(15),
               ),
               child: Icon(LucideIcons.gem, color: scheme.onPrimary, size: 23),
             ),
@@ -389,18 +405,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 32),
         navItem('today', 'Сегодня', LucideIcons.calendarDays),
-        navItem('all', 'Все напоминания', LucideIcons.listTodo),
+        navItem('all', 'Группы', LucideIcons.layoutGrid),
         navItem('history', 'История', LucideIcons.history),
         const SizedBox(height: 22),
         Row(
           children: [
             Expanded(
               child: Text(
-                'ГРУППЫ',
+                'Мои группы',
                 style: muted.copyWith(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
                 ),
               ),
             ),
@@ -449,43 +464,79 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ],
     ),
   );
-  Widget bottomNav() => Container(
-    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-    decoration: BoxDecoration(
-      color: scheme.surfaceContainerLow,
-      border: Border(top: BorderSide(color: scheme.outlineVariant)),
-    ),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        for (final item in [
-          ('today', 'Сегодня', LucideIcons.calendarDays),
-          ('all', 'Группы', LucideIcons.layoutGrid),
-          ('history', 'История', LucideIcons.history),
-          ('devices', 'Устройства', LucideIcons.smartphone),
-          ('settings', 'Настройки', LucideIcons.settings),
-        ])
-          Expanded(
-            child: m.InkWell(
-              onTap: () => go(item.$1),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    item.$3,
-                    color:
-                        page == item.$1 || page == 'group' && item.$1 == 'all'
-                        ? scheme.primary
-                        : scheme.onSurfaceVariant,
-                    size: 22,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(item.$2, style: muted.copyWith(fontSize: 10)),
-                ],
+  Widget bottomNav() => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+    child: MotionCard(
+      radius: 34,
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 5),
+      child: Row(
+        children: [
+          for (final item in [
+            ('today', 'Сегодня', LucideIcons.calendarDays),
+            ('all', 'Группы', LucideIcons.layoutGrid),
+            ('history', 'История', LucideIcons.history),
+            ('devices', 'Устройства', LucideIcons.smartphone),
+            ('settings', 'Настройки', LucideIcons.settings),
+          ])
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  final selected =
+                      page == item.$1 || page == 'group' && item.$1 == 'all';
+                  return SpringPress(
+                    selected: selected,
+                    onTap: () => go(item.$1),
+                    shape: continuous(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedContainer(
+                            duration: motionDuration(context, 260),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            decoration: ShapeDecoration(
+                              shape: continuous(18),
+                              color: selected
+                                  ? scheme.primaryContainer
+                                  : const Color(0x00000000),
+                            ),
+                            child: Icon(
+                              item.$3,
+                              size: 23,
+                              color: selected
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            item.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: selected
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
   Widget title(String heading, {String? subtitle, Widget? trailing}) => Row(
@@ -513,20 +564,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if (trailing != null) trailing,
     ],
   );
-  Widget card(Widget child, {EdgeInsets padding = const EdgeInsets.all(16)}) =>
-      p.Surface(
-        color: scheme.surfaceBright,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5)),
-        ),
-        child: Padding(padding: padding, child: child),
-      );
+  Widget card(Widget child, {EdgeInsets padding = const EdgeInsets.all(18)}) =>
+      MotionCard(padding: padding, child: child);
   Widget empty(IconData icon, String heading, String body) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
     child: Column(
       children: [
-        Icon(icon, color: scheme.primary, size: 43),
+        Container(
+          width: 76,
+          height: 76,
+          decoration: ShapeDecoration(
+            color: scheme.primaryContainer,
+            shape: continuous(27),
+          ),
+          child: Icon(icon, color: scheme.onPrimaryContainer, size: 36),
+        ),
         const SizedBox(height: 15),
         Text(
           heading,
@@ -548,79 +600,169 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final col = Color(g?.data['color'] as int? ?? amethyst.toARGB32());
     final c = store.completion(r, d);
     final detail = [
-      if (due != null) timeLabel(d) else '${dateLabel(d)} · ${timeLabel(d)}',
+      if (due == null) dateLabel(d),
       if (r.repeat != 'once') r.repeat == 'daily' ? 'Ежедневно' : 'Еженедельно',
       if (g != null) g.title,
-      if (r.shared) 'Синхронизация',
       if (completed && c != null) '✓ ${c.actorName}',
       if ((r.data['note'] as String? ?? '').isNotEmpty)
         r.data['note'] as String,
     ].join(' · ');
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: card(
-        p.ListRow(
-          padding: EdgeInsets.zero,
-          leading: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: col.withValues(alpha: .17),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              icons[r.icon] ?? LucideIcons.bell,
-              color: col,
-              size: 21,
-            ),
-          ),
-          title: GestureDetector(
-            onTap: () => editReminder(r),
-            child: Text(
-              r.title,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                decoration: completed ? TextDecoration.lineThrough : null,
-              ),
-            ),
-          ),
-          subtitle: Text(detail, maxLines: 3, overflow: TextOverflow.ellipsis),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              p.Checkbox(
-                value: completed,
-                isCircle: true,
-                onChanged: (_) => action(() => store.toggle(r, d)),
-              ),
-              m.PopupMenuButton<String>(
-                tooltip: 'Действия',
-                icon: const Icon(LucideIcons.ellipsis, size: 19),
-                onSelected: (value) {
-                  if (value == 'edit') editReminder(r);
-                  if (value == 'delete') remove(r);
-                  if (value == 'send') sendDialog(r.title);
-                },
-                itemBuilder: (_) => [
-                  const m.PopupMenuItem(value: 'edit', child: Text('Изменить')),
-                  if (store.paired)
-                    const m.PopupMenuItem(
-                      value: 'send',
-                      child: Text('Напомнить устройству'),
+    return Padding(
+      key: ValueKey(occurrenceId(r.id, d)),
+      padding: const EdgeInsets.only(bottom: 9),
+      child: MotionCard(
+        radius: 23,
+        padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+        child: Row(
+          children: [
+            Expanded(
+              child: SpringPress(
+                onTap: () => editReminder(r),
+                shape: continuous(18),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: motionDuration(context),
+                      height: 44,
+                      width: 44,
+                      decoration: ShapeDecoration(
+                        color: completed
+                            ? scheme.primaryContainer
+                            : col.withValues(alpha: .18),
+                        shape: continuous(15),
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: motionDuration(context, 200),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: Icon(
+                          completed
+                              ? LucideIcons.check
+                              : icons[r.icon] ?? LucideIcons.bell,
+                          key: ValueKey(completed),
+                          color: completed ? scheme.onPrimaryContainer : col,
+                          size: 23,
+                        ),
+                      ),
                     ),
-                  const m.PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Удалить'),
-                  ),
-                ],
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                timeLabel(d),
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: figures,
+                                ),
+                              ),
+                              if (r.shared) ...[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  LucideIcons.cloud,
+                                  size: 13,
+                                  color: scheme.onSurfaceVariant,
+                                  semanticLabel: 'Синхронизация',
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          AnimatedDefaultTextStyle(
+                            duration: motionDuration(context),
+                            style: TextStyle(
+                              color: completed
+                                  ? scheme.onSurfaceVariant
+                                  : scheme.onSurface,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              decoration: completed
+                                  ? TextDecoration.lineThrough
+                                  : TextDecoration.none,
+                            ),
+                            child: Text(
+                              r.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (detail.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              detail,
+                              style: muted,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 4),
+            p.Checkbox(
+              value: completed,
+              isCircle: true,
+              onChanged: (_) => action(() => store.toggle(r, d)),
+            ),
+            m.PopupMenuButton<String>(
+              tooltip: 'Действия',
+              icon: const Icon(LucideIcons.ellipsis, size: 19),
+              onSelected: (value) {
+                if (value == 'edit') editReminder(r);
+                if (value == 'delete') remove(r);
+                if (value == 'send') sendDialog(r.title);
+              },
+              itemBuilder: (_) => [
+                const m.PopupMenuItem(value: 'edit', child: Text('Изменить')),
+                if (store.paired)
+                  const m.PopupMenuItem(
+                    value: 'send',
+                    child: Text('Напомнить устройству'),
+                  ),
+                const m.PopupMenuItem(value: 'delete', child: Text('Удалить')),
+              ],
+            ),
+          ],
         ),
-        padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
       ),
     );
   }
+
+  Widget section(String text, int count) => Padding(
+    padding: const EdgeInsets.fromLTRB(3, 14, 3, 9),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+        ),
+        Text('$count', style: muted.copyWith(fontFeatures: figures)),
+      ],
+    ),
+  );
+
+  Widget addButton() => MediaQuery.sizeOf(context).width < 380
+      ? m.IconButton.filled(
+          onPressed: () => editReminder(),
+          tooltip: 'Добавить',
+          icon: const Icon(LucideIcons.plus),
+        )
+      : p.FilledButton.icon(
+          onPressed: () => editReminder(),
+          icon: const Icon(LucideIcons.plus, size: 19),
+          label: const Text('Добавить'),
+        );
 
   Widget today() {
     final all = <({Entry r, DateTime due})>[];
@@ -629,21 +771,31 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if (due != null) all.add((r: r, due: due));
     }
     all.sort((a, b) => a.due.compareTo(b.due));
-    final done = all.where((e) => store.done(e.r, e.due)).length;
-    final isToday = dateLabel(day) == dateLabel(DateTime.now());
+    final now = DateTime.now();
+    final finished = all.where((e) => store.done(e.r, e.due)).toList();
+    final pending = all.where((e) => !store.done(e.r, e.due)).toList();
+    final late = pending.where((e) => e.due.isBefore(now)).toList();
+    final upcoming = pending.where((e) => !e.due.isBefore(now)).toList();
+    final next = upcoming.firstOrNull;
+    final isToday = sameDay(day, now);
+    final progress = ProgressCard(done: finished.length, total: all.length);
+    final nextCard = NextCard(
+      title: next?.r.title ?? 'Нет новых задач',
+      subtitle: next == null ? 'На выбранный день' : timeLabel(next.due),
+      icon: next == null
+          ? LucideIcons.circleCheck
+          : icons[next.r.icon] ?? LucideIcons.clock,
+      onTap: next == null ? null : () => editReminder(next.r),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         title(
           isToday ? 'Сегодня' : dateLabel(day),
-          subtitle: dateLabel(day),
-          trailing: p.FilledButton.icon(
-            onPressed: () => editReminder(),
-            icon: const Icon(LucideIcons.plus, size: 19),
-            label: const Text('Добавить'),
-          ),
+          subtitle: isToday ? dateLabel(day) : null,
+          trailing: addButton(),
         ),
-        const SizedBox(height: 25),
+        const SizedBox(height: 21),
         if (notifier.androidAllowed == false || !notifier.available) ...[
           card(
             p.ListRow(
@@ -660,108 +812,136 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
         ],
-        card(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Прогресс дня', style: muted),
-                        const SizedBox(height: 7),
-                        Text(
-                          '$done из ${all.length}',
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
+        LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth >= 630
+              ? IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: progress),
+                      const SizedBox(width: 14),
+                      Expanded(child: nextCard),
+                    ],
                   ),
-                  Icon(
-                    LucideIcons.circleCheck,
-                    size: 35,
-                    color: scheme.primary,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 15),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: m.LinearProgressIndicator(
-                  value: all.isEmpty ? 0 : done / all.length,
-                  minHeight: 8,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  color: scheme.primary,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [progress, const SizedBox(height: 12), nextCard],
                 ),
-              ),
-            ],
-          ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            p.IconButton(
-              onPressed: () => setState(
-                () => day = DateTime(day.year, day.month, day.day - 1),
-              ),
-              icon: const Icon(LucideIcons.chevronLeft),
-            ),
-            Expanded(
-              child: Center(
-                child: p.TextButton(
-                  onPressed: () async {
-                    final picked = await m.showDatePicker(
-                      context: context,
-                      initialDate: day,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) setState(() => day = picked);
-                  },
-                  child: Text(dateLabel(day)),
-                ),
-              ),
-            ),
-            p.IconButton(
-              onPressed: () => setState(
-                () => day = DateTime(day.year, day.month, day.day + 1),
-              ),
-              icon: const Icon(LucideIcons.chevronRight),
-            ),
-          ],
+        const SizedBox(height: 14),
+        WeekStrip(
+          day: day,
+          onChanged: (value) {
+            if (mounted) setState(() => day = value);
+          },
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 24),
         Row(
           children: [
             const Expanded(
               child: Text(
                 'Расписание',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.5,
+                ),
               ),
             ),
-            p.TextButton(
+            if (!isToday)
+              p.TextButton(
+                onPressed: () => setState(() => day = now),
+                child: const Text('Сегодня'),
+              ),
+            m.IconButton(
+              tooltip: showDone ? 'Скрыть выполненные' : 'Показать выполненные',
               onPressed: () => setState(() => showDone = !showDone),
-              child: Text(
-                showDone ? 'Скрыть выполненные' : 'Показать выполненные',
+              icon: AnimatedSwitcher(
+                duration: motionDuration(context),
+                child: Icon(
+                  showDone ? LucideIcons.eye : LucideIcons.eyeOff,
+                  key: ValueKey(showDone),
+                  color: scheme.primary,
+                  size: 21,
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
         if (all.isEmpty)
           empty(
             LucideIcons.calendar,
             'Свободный день',
             'Добавь первое напоминание, чтобы оно появилось здесь.',
           ),
-        for (final e in all)
-          if (showDone || !store.done(e.r, e.due)) row(e.r, e.due),
+        if (late.isNotEmpty) ...[
+          section('Просрочено', late.length),
+          for (final e in late) row(e.r, e.due),
+        ],
+        if (upcoming.isNotEmpty) ...[
+          section('Запланировано', upcoming.length),
+          for (final e in upcoming) row(e.r, e.due),
+        ],
+        if (showDone && finished.isNotEmpty) ...[
+          section('Выполнено', finished.length),
+          for (final e in finished) row(e.r, e.due),
+        ],
+        if (!showDone && all.isNotEmpty && pending.isEmpty)
+          empty(
+            LucideIcons.circleCheck,
+            'Всё готово',
+            'На этот день больше нет незавершённых задач.',
+          ),
       ],
+    );
+  }
+
+  Widget groupTile(Entry g) {
+    final col = Color(g.data['color'] as int? ?? amethyst.toARGB32());
+    final count = store.reminders.where((r) => r.groupId == g.id).length;
+    return MotionCard(
+      radius: 25,
+      onTap: () => go('group', selectedGroup: g.id),
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 43,
+                height: 43,
+                decoration: ShapeDecoration(
+                  color: col.withValues(alpha: .18),
+                  shape: continuous(16),
+                ),
+                child: Icon(
+                  icons[g.icon] ?? LucideIcons.folder,
+                  color: col,
+                  size: 22,
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                g.shared ? LucideIcons.cloud : LucideIcons.hardDrive,
+                size: 17,
+                color: scheme.onSurfaceVariant,
+                semanticLabel: g.shared ? 'На сервере' : 'Локальная',
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            g.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+          ),
+          const SizedBox(height: 4),
+          Text('Задач: $count', style: muted),
+        ],
+      ),
     );
   }
 
@@ -786,11 +966,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               : g.shared
               ? 'Синхронизируемая группа'
               : 'Локальная группа',
-          trailing: p.FilledButton.icon(
-            onPressed: () => editReminder(),
-            icon: const Icon(LucideIcons.plus, size: 18),
-            label: const Text('Добавить'),
-          ),
+          trailing: addButton(),
         ),
         const SizedBox(height: 20),
         if (g != null)
@@ -817,28 +993,24 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ],
           )
         else ...[
-          Wrap(
-            spacing: 9,
-            runSpacing: 9,
+          Row(
             children: [
-              for (final group in store.groups)
-                m.ActionChip(
-                  avatar: Icon(
-                    icons[group.icon] ?? LucideIcons.folder,
-                    color: Color(
-                      group.data['color'] as int? ?? amethyst.toARGB32(),
-                    ),
-                    size: 17,
-                  ),
-                  label: Text(group.title),
-                  onPressed: () => go('group', selectedGroup: group.id),
+              const Expanded(
+                child: Text(
+                  'Мои группы',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                 ),
-              m.ActionChip(
-                avatar: const Icon(LucideIcons.plus, size: 17),
-                label: const Text('Группа'),
+              ),
+              p.TextButton(
                 onPressed: () => editGroup(),
+                child: const Text('+ Группа'),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          ResponsiveCards(
+            minWidth: 155,
+            children: [for (final g in store.groups) groupTile(g)],
           ),
         ],
         const SizedBox(height: 16),
@@ -850,6 +1022,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           onChanged: (v) => setState(() => search = v),
         ),
         const SizedBox(height: 20),
+        section('Напоминания', rs.length),
         if (rs.isEmpty)
           empty(
             LucideIcons.listTodo,
@@ -962,9 +1135,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> connect() async {
-    final result = await m.showDialog<Json>(
-      context: context,
-      builder: (_) => PairEditor(name: store.deviceName, address: store.url),
+    final result = await showEditor<Json>(
+      context,
+      (_) => PairEditor(name: store.deviceName, address: store.url),
     );
     if (result != null)
       await action(
@@ -986,9 +1159,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       );
       return;
     }
-    final result = await m.showDialog<Json>(
-      context: context,
-      builder: (_) => MessageEditor(targets: targets, initial: initial),
+    final result = await showEditor<Json>(
+      context,
+      (_) => MessageEditor(targets: targets, initial: initial),
     );
     if (result != null)
       await action(() async {
@@ -1149,10 +1322,83 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     children: [
       title('Настройки', subtitle: 'Amethyst Reminder · 0.1.0'),
       const SizedBox(height: 24),
+      MotionCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(LucideIcons.palette, color: scheme.primary, size: 23),
+                const SizedBox(width: 11),
+                const Expanded(
+                  child: Text(
+                    'Акцент интерфейса',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 15),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final (label, color) in [
+                  ('Аметист', amethyst),
+                  ('Голубой', const Color(0xFF76A5DC)),
+                  ('Мятный', const Color(0xFF6EBAA0)),
+                  ('Персик', const Color(0xFFE59B73)),
+                  ('Роза', const Color(0xFFD98DAA)),
+                  ('Графит', const Color(0xFF94A2B0)),
+                ])
+                  m.Tooltip(
+                    message: label,
+                    child: Semantics(
+                      label: label,
+                      child: SpringPress(
+                        selected: store.accentColor == color.toARGB32(),
+                        onTap: () => action(
+                          () => store.setAppearance(accent: color.toARGB32()),
+                        ),
+                        shape: continuous(17),
+                        child: AnimatedContainer(
+                          duration: motionDuration(context),
+                          width: 43,
+                          height: 43,
+                          decoration: ShapeDecoration(
+                            color: color,
+                            shape: continuous(
+                              17,
+                              side: BorderSide(
+                                color: store.accentColor == color.toARGB32()
+                                    ? scheme.onSurface
+                                    : const Color(0x00000000),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          child: store.accentColor == color.toARGB32()
+                              ? const Icon(
+                                  LucideIcons.check,
+                                  size: 21,
+                                  color: Color(0xFF21162C),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
       card(
         Column(
           children: [
             p.ListRow(
+              leading: Icon(LucideIcons.monitor, color: scheme.primary),
               title: const Text('Системная тема'),
               trailing: p.Switch(
                 value: store.systemTheme,
@@ -1163,6 +1409,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ),
             if (!store.systemTheme)
               p.ListRow(
+                leading: Icon(LucideIcons.moon, color: scheme.primary),
                 title: const Text('Тёмная тема'),
                 trailing: p.Switch(
                   value: store.dark,
@@ -1172,6 +1419,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
               ),
             p.ListRow(
+              leading: Icon(LucideIcons.bell, color: scheme.primary),
               title: const Text('Уведомления'),
               subtitle: Text(
                 notifier.error ??
@@ -1217,9 +1465,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       _ => settings(),
     };
     return m.Scaffold(
-      backgroundColor: scheme.surface,
+      backgroundColor: scheme.surfaceContainerLow,
       body: p.Surface(
-        color: scheme.surface,
+        color: scheme.surfaceContainerLow,
         child: SafeArea(
           child: Row(
             children: [
@@ -1228,18 +1476,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 child: Column(
                   children: [
                     Expanded(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 860),
-                          child: ListView(
-                            padding: EdgeInsets.fromLTRB(
-                              wide ? 36 : 20,
-                              wide ? 35 : 25,
-                              wide ? 36 : 20,
-                              32,
+                      child: PageMotion(
+                        child: Align(
+                          key: ValueKey('$page/$group'),
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1020),
+                            child: ListView(
+                              key: PageStorageKey('$page/$group'),
+                              padding: EdgeInsets.fromLTRB(
+                                wide ? 26 : 16,
+                                wide ? 28 : 18,
+                                wide ? 32 : 16,
+                                24,
+                              ),
+                              children: [content],
                             ),
-                            children: [content],
                           ),
                         ),
                       ),
@@ -1381,7 +1633,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => m.AlertDialog(
+  Widget build(BuildContext context) => EditorPanel(
     title: Text(
       widget.existing == null ? 'Новое напоминание' : 'Изменить напоминание',
     ),
@@ -1396,6 +1648,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
             field(note, 'Заметка (необязательно)', lines: 3),
             m.DropdownButtonFormField<String>(
               initialValue: group,
+              isExpanded: true,
               decoration: const m.InputDecoration(labelText: 'Группа'),
               items: widget.groups
                   .where(
@@ -1526,7 +1779,7 @@ class _GroupEditorState extends State<GroupEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => m.AlertDialog(
+  Widget build(BuildContext context) => EditorPanel(
     title: Text(widget.existing == null ? 'Новая группа' : 'Изменить группу'),
     content: SizedBox(
       width: 420,
@@ -1633,7 +1886,7 @@ class _PairEditorState extends State<PairEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => m.AlertDialog(
+  Widget build(BuildContext context) => EditorPanel(
     title: const Text('Подключить свой сервер'),
     content: SizedBox(
       width: 420,
@@ -1702,7 +1955,7 @@ class _MessageEditorState extends State<MessageEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => m.AlertDialog(
+  Widget build(BuildContext context) => EditorPanel(
     title: const Text('Отправить напоминание'),
     content: SizedBox(
       width: 400,
