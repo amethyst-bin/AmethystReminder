@@ -24,6 +24,7 @@ class ReminderStore extends ChangeNotifier {
       deviceName = Platform.localHostname,
       url = '',
       token = '';
+  bool glass = true, sound = true;
   int cursor = 0;
   int accentColor = 0xFF9568CE;
   bool enabled = false, syncing = false, dark = false, systemTheme = true;
@@ -87,6 +88,8 @@ class ReminderStore extends ChangeNotifier {
       url = j['url'] as String? ?? '';
       cursor = j['cursor'] as int? ?? 0;
       enabled = j['enabled'] == true;
+      glass = j['glass'] != false;
+      sound = j['sound'] != false;
       dark = j['dark'] == true;
       systemTheme = j['systemTheme'] != false;
       final savedAccent = j['accentColor'];
@@ -133,6 +136,8 @@ class ReminderStore extends ChangeNotifier {
       'url': url,
       'cursor': cursor,
       'enabled': enabled,
+      'glass': glass,
+      'sound': sound,
       'dark': dark,
       'systemTheme': systemTheme,
       'accentColor': accentColor,
@@ -260,6 +265,13 @@ class ReminderStore extends ChangeNotifier {
     dark = darkMode ?? dark;
     if (accent != null && accent >= 0xFF000000 && accent <= 0xFFFFFFFF)
       accentColor = accent;
+    await persist();
+    notifyListeners();
+  }
+
+  Future<void> setEffects({bool? glassEnabled, bool? soundEnabled}) async {
+    glass = glassEnabled ?? glass;
+    sound = soundEnabled ?? sound;
     await persist();
     notifyListeners();
   }

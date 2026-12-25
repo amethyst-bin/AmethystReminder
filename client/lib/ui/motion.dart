@@ -43,7 +43,8 @@ class MotionCard extends StatelessWidget {
     final scheme = p.Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final shape = continuous(radius);
-    final fill = color ?? scheme.surfaceBright;
+    final fill =
+        color ?? (dark ? const Color(0xff1b1b1d) : scheme.surfaceBright);
     final surface = DecoratedBox(
       decoration: ShapeDecoration(
         color: fill,

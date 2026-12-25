@@ -5,6 +5,8 @@ import 'package:amethyst_reminder/store.dart';
 import 'package:amethyst_reminder/ui/motion.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:amethyst_reminder/sound.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 import 'package:timezone/data/latest_all.dart' as tz;
 
 // No host notifications, network, or filesystem writes in widget tests.
@@ -59,6 +61,17 @@ _MemoryStore fixture() {
 
 void main() {
   setUpAll(tz.initializeTimeZones);
+  test('bell is a non-silent PCM wave and quiet channel is distinct', () {
+    final wave = bellWave();
+    expect(String.fromCharCodes(wave.take(4)), 'RIFF');
+    expect(wave.skip(44).any((b) => b != 0), isTrue);
+    expect(RemindersNotifier.details(true).android!.playSound, isTrue);
+    expect(RemindersNotifier.details(false).android!.playSound, isFalse);
+    expect(
+      RemindersNotifier.details(true).android!.channelId,
+      isNot(RemindersNotifier.details(false).android!.channelId),
+    );
+  });
 
   for (final (width, height) in [
     (390.0, 844.0),
@@ -79,18 +92,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Прогресс дня'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Группы'));
+      if (width >= 760) {
+        await tester.tap(find.byKey(const m.ValueKey('Группы')));
+      } else {
+        tester
+            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
+            .onSelected(1);
+      }
       await tester.pumpAndSettle();
       expect(find.text('Мои группы'), findsWidgets);
       expect(find.text('Моя группа'), findsWidgets);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('История'));
+      if (width >= 760) {
+        await tester.tap(find.byKey(const m.ValueKey('История')));
+      } else {
+        tester
+            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
+            .onSelected(2);
+      }
       await tester.pumpAndSettle();
       expect(find.text('История пока пуста'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Устройства'));
+      if (width >= 760) {
+        await tester.tap(find.byKey(const m.ValueKey('Устройства')));
+      } else {
+        tester
+            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
+            .onSelected(3);
+      }
       await tester.pumpAndSettle();
       expect(find.text('Локальный режим'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      if (width >= 760) {
+        await tester.tap(find.byKey(const m.ValueKey('Настройки')));
+      } else {
+        tester
+            .widget<p.NavigationDock>(find.byType(p.NavigationDock))
+            .onSelected(4);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Liquid Glass'), findsOneWidget);
+      expect(find.text('Проверить уведомление'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const m.SizedBox.shrink());
       store.dispose();
@@ -107,7 +149,7 @@ void main() {
       ReminderApp(store: store, notifier: _SilentNotifier()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Добавить'));
+    await tester.tap(find.byTooltip('Добавить'));
     await tester.pumpAndSettle();
     expect(find.byType(m.BottomSheet), findsOneWidget);
     expect(find.byType(EditorPanel), findsOneWidget);

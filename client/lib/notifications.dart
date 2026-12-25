@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'model.dart';
 import 'store.dart';
+import 'sound.dart';
 
 int notificationId(String value) {
   var h = 2166136261;
@@ -26,17 +27,38 @@ class RemindersNotifier {
   String? error;
   bool _busy = false;
   DateTime _lastTick = DateTime.now().subtract(const Duration(minutes: 1));
-  static const details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'reminders',
-      'Напоминания',
-      channelDescription: 'Запланированные и входящие напоминания',
-      importance: Importance.high,
-      priority: Priority.high,
-      visibility: NotificationVisibility.private,
-    ),
-    linux: LinuxNotificationDetails(),
-  );
+  static NotificationDetails details(bool sound, {bool fallback = false}) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          sound ? 'reminders' : 'reminders_quiet',
+          sound ? 'Напоминания' : 'Без звука',
+          playSound: sound,
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+        ),
+        linux: LinuxNotificationDetails(
+          suppressSound: !sound || !fallback,
+          sound: sound && fallback
+              ? ThemeLinuxSound('message-new-instant')
+              : null,
+        ),
+      );
+
+  Future<void> _show(int id, String title, String body, bool sound) async {
+    final fallback = Platform.isLinux && sound && !await playLinuxBell();
+    await plugin.show(id, title, body, details(sound, fallback: fallback));
+  }
+
+  Future<void> preview(bool sound) async {
+    if (!available) throw StateError('Уведомления недоступны');
+    await _show(
+      notificationId('preview'),
+      'Amethyst Reminder',
+      'Проверка уведомлений',
+      sound,
+    );
+  }
 
   Future<void> initialize() async {
     tzdata.initializeTimeZones();
@@ -93,11 +115,11 @@ class RemindersNotifier {
       for (final msg in store.inbox) {
         final id = msg['id'] as String;
         if (!store.seenNotifications.contains(id)) {
-          await plugin.show(
+          await _show(
             notificationId('message:$id'),
             'Напоминание · ${msg['fromName']}',
             msg['text'] as String,
-            details,
+            store.sound,
           );
           await store.markDelivered(id);
         }
@@ -111,7 +133,7 @@ class RemindersNotifier {
                 record: r,
                 date: date,
                 key:
-                    '${occurrenceId(r.id, date)}|${r.title}|${r.data['note'] ?? ''}',
+                    '${store.sound ? 'ring' : 'quiet'}|${occurrenceId(r.id, date)}|${r.title}|${r.data['note'] ?? ''}',
               ));
           }
         }
@@ -135,7 +157,7 @@ class RemindersNotifier {
               item.record.title,
               item.record.data['note'] as String? ?? '',
               time,
-              details,
+              details(store.sound),
               androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
             );
           } on PlatformException {
@@ -144,7 +166,7 @@ class RemindersNotifier {
               item.record.title,
               item.record.data['note'] as String? ?? '',
               time,
-              details,
+              details(store.sound),
               androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             );
           }
@@ -165,11 +187,11 @@ class RemindersNotifier {
               !store.done(r, due)) {
             final key = 'local:${occurrenceId(r.id, due)}';
             if (!store.seenNotifications.contains(key)) {
-              await plugin.show(
+              await _show(
                 notificationId(key),
                 r.title,
                 r.data['note'] as String? ?? '',
-                details,
+                store.sound,
               );
               store.seenNotifications.add(key);
               await store.persist();

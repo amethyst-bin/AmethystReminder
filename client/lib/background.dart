@@ -71,7 +71,7 @@ void callbackDispatcher() {
             notificationId('message:$id'),
             'Напоминание · ${msg['fromName']}',
             msg['text'] as String,
-            RemindersNotifier.details,
+            RemindersNotifier.details(data['sound'] != false),
           );
           final tmp = File('${entry.path}.tmp');
           await tmp.writeAsString(jsonEncode(msg), flush: true);
