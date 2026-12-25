@@ -1,0 +1,79 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go build -trimpath -o amethyst-server .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-server-linux-amd64
+          path: server/amethyst-server
+
+  client:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.4'
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev
+      - name: Prepare platform and dependencies
+        run: bash scripts/bootstrap-client.sh
+      - name: Analyze and test
+        working-directory: client
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+      - name: Build Android development APK
+        if: matrix.platform == 'android'
+        working-directory: client
+        run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android'
+        with:
+          name: amethyst-reminder-android-debug
+          path: client/build/app/outputs/flutter-apk/app-debug.apk
+      - name: Build Linux bundle
+        if: matrix.platform == 'linux'
+        working-directory: client
+        run: |
+          flutter build linux --release
+          tar -C build/linux/x64/release/bundle -czf amethyst-reminder-linux-x64.tar.gz .
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'linux'
+        with:
+          name: amethyst-reminder-linux-x64
+          path: client/amethyst-reminder-linux-x64.tar.gz
