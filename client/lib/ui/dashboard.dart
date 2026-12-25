@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart' show GlyphIcon;
+
+import 'app_glyphs.dart';
+
 import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../model.dart';
@@ -44,7 +47,7 @@ class WeekStrip extends StatelessWidget {
             children: [
               p.IconButton(
                 onPressed: () => onChanged(shift(-7)),
-                icon: const Icon(LucideIcons.chevronLeft, size: 20),
+                icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
               ),
               Expanded(
                 child: Center(
@@ -64,7 +67,7 @@ class WeekStrip extends StatelessWidget {
               ),
               p.IconButton(
                 onPressed: () => onChanged(shift(7)),
-                icon: const Icon(LucideIcons.chevronRight, size: 20),
+                icon: const GlyphIcon(AppGlyphs.chevronForward, size: 20),
               ),
             ],
           ),
@@ -266,10 +269,10 @@ class NextCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onTap,
-    this.icon = LucideIcons.clock,
+    required this.icon,
   });
   final String title, subtitle;
-  final IconData icon;
+  final Widget icon;
   final VoidCallback? onTap;
 
   @override
@@ -289,7 +292,7 @@ class NextCard extends StatelessWidget {
                 color: s.primaryContainer,
                 shape: continuous(17),
               ),
-              child: Icon(icon, size: 25, color: s.onPrimaryContainer),
+              child: icon,
             ),
           if (MediaQuery.sizeOf(context).width < 700) const SizedBox(width: 13),
           Expanded(
@@ -323,7 +326,11 @@ class NextCard extends StatelessWidget {
             ),
           ),
           if (onTap != null)
-            Icon(LucideIcons.chevronRight, size: 19, color: s.onSurfaceVariant),
+            GlyphIcon(
+              AppGlyphs.chevronForward,
+              size: 19,
+              color: s.onSurfaceVariant,
+            ),
         ],
       ),
     );

@@ -51,7 +51,7 @@ scripts/   Build/scaffolding helpers
 .github/   Tests, builds and issue templates
 ```
 
-The interface uses Prism UI’s Liquid Glass, NavigationDock and NavigationSidebar. Navigation and settings glyphs in `client/lib/ui/app_glyphs.dart` are adapted from [FlClash contributors](https://github.com/concord-net/FlClash/blob/3bd22c49e67c1ae805a6278d102bd317435ad844/lib/ui/icons/app_glyphs.dart), GPL-3.0. No proxy code is included.
+The interface uses Prism UI’s Liquid Glass, NavigationDock and NavigationSidebar. The glyph library and grouped inline form design in `client/lib/ui/app_glyphs.dart` are adapted from [FlClash contributors](https://github.com/concord-net/FlClash/blob/3bd22c49e67c1ae805a6278d102bd317435ad844/lib/ui/icons/app_glyphs.dart), GPL-3.0. The [Add Rule form](https://github.com/concord-net/FlClash/blob/3bd22c49e67c1ae805a6278d102bd317435ad844/lib/features/form/rule.dart) informs the reminder editor. Prism handles sheets, focusable inline controls and anchored popup menus. Lucide remains available for reminder-specific symbols. No proxy code is included.
 
 On Linux, the custom GTK caption supports dragging and window controls. Pinning depends on compositor support. For audible alerts, install one of `pw-play`, `paplay` or `aplay`. The app plays its own short bell through the audio output, which can sound even when the desktop notification service is silenced. Disable it in Settings → Sound. Without a player the app requests the desktop notification theme sound. Android uses the existing system notification channel, so check that channel’s sound and system volume. Use Settings → Test notification to check delivery.
 

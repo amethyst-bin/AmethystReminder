@@ -2,7 +2,7 @@ import 'package:amethyst_reminder/main.dart';
 import 'package:amethyst_reminder/model.dart';
 import 'package:amethyst_reminder/notifications.dart';
 import 'package:amethyst_reminder/store.dart';
-import 'package:amethyst_reminder/ui/motion.dart';
+import 'package:amethyst_reminder/ui/forms.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:amethyst_reminder/sound.dart';
@@ -151,14 +151,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Добавить'));
     await tester.pumpAndSettle();
-    expect(find.byType(m.BottomSheet), findsOneWidget);
+    expect(find.byType(m.BottomSheet), findsNothing);
     expect(find.byType(EditorPanel), findsOneWidget);
     expect(find.text('Новое напоминание'), findsOneWidget);
     final field = find.byType(m.EditableText).first;
     await tester.enterText(field, 'Новая задача');
-    await tester.tap(find.text('Сохранить'));
+    await tester.tap(find.text('Повторение'));
     await tester.pumpAndSettle();
-    expect(store.reminders.any((e) => e.title == 'Новая задача'), isTrue);
+    expect(find.byType(p.PopupMenu), findsWidgets);
+    await tester.tap(find.text('Каждый день').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(
+      store.reminders.any(
+        (e) => e.title == 'Новая задача' && e.repeat == 'daily',
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const m.SizedBox.shrink());
     store.dispose();

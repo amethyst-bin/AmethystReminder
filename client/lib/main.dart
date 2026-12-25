@@ -14,6 +14,7 @@ import 'notifications.dart';
 import 'store.dart';
 import 'ui/dashboard.dart';
 import 'ui/motion.dart';
+import 'ui/forms.dart';
 import 'ui/app_glyphs.dart';
 
 import 'package:prism_ui/icons/icons.dart' show Glyph, GlyphIcon;
@@ -36,6 +37,43 @@ const icons = <String, IconData>{
   'shopping': LucideIcons.shoppingBag,
   'pet': LucideIcons.pawPrint,
 };
+const glyphChoices = {
+  'sparkles': AppGlyphs.sparkle,
+  'sun': AppGlyphs.sun,
+  'work': AppGlyphs.tools,
+  'water': AppGlyphs.liquidGlass,
+  'clock': AppGlyphs.clock,
+  'target': AppGlyphs.target,
+  'star': AppGlyphs.star,
+  'bolt': AppGlyphs.bolt,
+  'devices': AppGlyphs.devices,
+  'camera': AppGlyphs.camera,
+  'pin': AppGlyphs.pin,
+  'lock': AppGlyphs.lock,
+  'palette': AppGlyphs.palette,
+  'puzzle': AppGlyphs.puzzle,
+  'layers': AppGlyphs.layers,
+  'power': AppGlyphs.power,
+};
+Widget reminderIcon(
+  String id,
+  Color color,
+  double size, {
+  bool selected = false,
+}) {
+  final glyph = glyphChoices[id];
+  return glyph == null
+      ? Icon(icons[id] ?? LucideIcons.bell, color: color, size: size)
+      : Center(
+          child: GlyphIcon(
+            glyph,
+            color: color,
+            size: size,
+            fill: selected ? 1 : 0,
+          ),
+        );
+}
+
 const colors = [
   amethyst,
   Color(0xFF76A5DC),
@@ -486,13 +524,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         duration: motionDuration(context, 200),
                         transitionBuilder: (child, animation) =>
                             ScaleTransition(scale: animation, child: child),
-                        child: Icon(
-                          completed
-                              ? LucideIcons.check
-                              : icons[r.icon] ?? LucideIcons.bell,
+                        child: KeyedSubtree(
                           key: ValueKey(completed),
-                          color: completed ? scheme.onPrimaryContainer : col,
-                          size: 23,
+                          child: completed
+                              ? Center(
+                                  child: GlyphIcon(
+                                    AppGlyphs.check,
+                                    color: scheme.onPrimaryContainer,
+                                    size: 23,
+                                  ),
+                                )
+                              : reminderIcon(r.icon, col, 23),
                         ),
                       ),
                     ),
@@ -564,28 +606,25 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               isCircle: true,
               onChanged: (_) => action(() => store.toggle(r, d)),
             ),
-            m.PopupMenuButton<String>(
-              tooltip: 'Действия',
-              icon: GlyphIcon(
-                AppGlyphs.more,
-                size: 22,
-                color: scheme.onSurfaceVariant,
+            moreMenu([
+              p.PopupMenuItem(
+                label: 'Изменить',
+                glyph: AppGlyphs.edit,
+                onPressed: () => editReminder(r),
               ),
-              onSelected: (value) {
-                if (value == 'edit') editReminder(r);
-                if (value == 'delete') remove(r);
-                if (value == 'send') sendDialog(r.title);
-              },
-              itemBuilder: (_) => [
-                const m.PopupMenuItem(value: 'edit', child: Text('Изменить')),
-                if (store.paired)
-                  const m.PopupMenuItem(
-                    value: 'send',
-                    child: Text('Напомнить устройству'),
-                  ),
-                const m.PopupMenuItem(value: 'delete', child: Text('Удалить')),
-              ],
-            ),
+              if (store.paired)
+                p.PopupMenuItem(
+                  label: 'Напомнить устройству',
+                  glyph: AppGlyphs.send,
+                  onPressed: () => sendDialog(r.title),
+                ),
+              p.PopupMenuItem(
+                label: 'Удалить',
+                glyph: AppGlyphs.delete,
+                danger: true,
+                onPressed: () => remove(r),
+              ),
+            ]),
           ],
         ),
       ),
@@ -633,8 +672,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       title: next?.r.title ?? 'Нет новых задач',
       subtitle: next == null ? 'На выбранный день' : timeLabel(next.due),
       icon: next == null
-          ? LucideIcons.circleCheck
-          : icons[next.r.icon] ?? LucideIcons.clock,
+          ? GlyphIcon(
+              AppGlyphs.checkCircle,
+              color: scheme.onPrimaryContainer,
+              size: 25,
+            )
+          : reminderIcon(next.r.icon, scheme.onPrimaryContainer, 25),
       onTap: next == null ? null : () => editReminder(next.r),
     );
     return Column(
@@ -805,11 +848,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   color: col.withValues(alpha: .18),
                   shape: continuous(16),
                 ),
-                child: Icon(
-                  icons[g.icon] ?? LucideIcons.folder,
-                  color: col,
-                  size: 22,
-                ),
+                child: reminderIcon(g.icon, col, 22),
               ),
               const Spacer(),
               Icon(
@@ -892,7 +931,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ),
               p.TextButton(
                 onPressed: () => editGroup(),
-                child: const Text('+ Группа'),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GlyphIcon(AppGlyphs.add, size: 18),
+                    Text('Группа'),
+                  ],
+                ),
               ),
             ],
           ),
@@ -903,12 +948,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
         ],
         const SizedBox(height: 16),
-        p.TextField(
-          decoration: const p.InputDecoration(
+        Pane(
+          radius: 22,
+          child: p.SearchField(
             hintText: 'Поиск напоминаний',
-            prefixIcon: Icon(LucideIcons.search),
+            glyph: AppGlyphs.search,
+            fill: const Color(0x00000000),
+            onChanged: (v) => setState(() => search = v),
           ),
-          onChanged: (v) => setState(() => search = v),
         ),
         const SizedBox(height: 20),
         section('Напоминания', rs.length),
@@ -939,7 +986,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           padding: const EdgeInsets.only(bottom: 9),
           child: card(
             p.ListRow(
-              leading: Icon(LucideIcons.circleCheck, color: scheme.primary),
+              leading: GlyphIcon(AppGlyphs.checkCircle, color: scheme.primary),
               title: Text(e.title),
               subtitle: Text(
                 '${e.actorName.isEmpty ? 'Это устройство' : e.actorName} · ${dateLabel(DateTime.parse(e.data['completedAt'] as String).toLocal())} ${timeLabel(DateTime.parse(e.data['completedAt'] as String).toLocal())}',
@@ -959,66 +1006,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     String hint, {
     String initial = '',
   }) async {
-    final controller = TextEditingController(text: initial);
-    final result = await m.showDialog<String>(
-      context: context,
-      builder: (ctx) => m.AlertDialog(
-        title: Text(title),
-        content: p.TextField(
-          controller: controller,
-          decoration: p.InputDecoration(hintText: hint),
-          autofocus: true,
-        ),
-        actions: [
-          p.TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          p.FilledButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty)
-                Navigator.pop(ctx, controller.text.trim());
-            },
-            child: const Text('Готово'),
-          ),
-        ],
-      ),
+    return showEditor<String>(
+      context,
+      (_) => SingleInput(title: title, label: hint, initial: initial),
     );
-    controller.dispose();
-    return result;
   }
 
   Future<void> revoke(Json d) async {
-    final secret = TextEditingController();
-    final result = await m.showDialog<String>(
-      context: context,
-      builder: (ctx) => m.AlertDialog(
-        title: Text('Отключить «${d['name']}»?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Устройство потеряет доступ к серверу. Уже загруженные на него данные не будут удалены.',
-            ),
-            const SizedBox(height: 12),
-            field(secret, 'Секрет подключения', secret: true),
-          ],
-        ),
-        actions: [
-          p.TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          p.FilledButton(
-            onPressed: () {
-              if (secret.text.isNotEmpty) Navigator.pop(ctx, secret.text);
-            },
-            child: const Text('Отключить'),
-          ),
-        ],
+    final result = await showEditor<String>(
+      context,
+      (_) => SingleInput(
+        title: 'Отключить «${d['name']}»?',
+        label: 'Секрет',
+        secret: true,
       ),
     );
-    secret.dispose();
     if (result != null)
       await action(() => store.revokeDevice(d['id'] as String, result));
   }
@@ -1071,7 +1073,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         trailing: store.paired
             ? p.FilledButton.icon(
                 onPressed: () => sendDialog(),
-                icon: const Icon(LucideIcons.send, size: 17),
+                icon: const GlyphIcon(AppGlyphs.send, size: 19),
                 label: const Text('Напомнить'),
               )
             : null,
@@ -1164,25 +1166,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               subtitle: Text(
                 '${d['platform']}${d['id'] == store.deviceId ? ' · Это устройство' : ''}',
               ),
-              trailing: m.PopupMenuButton<String>(
-                icon: const Icon(LucideIcons.ellipsis, size: 18),
-                onSelected: (value) {
-                  if (value == 'rename')
-                    rename(d['id'] as String, d['name'] as String);
-                  if (value == 'revoke') revoke(d);
-                },
-                itemBuilder: (_) => [
-                  const m.PopupMenuItem(
-                    value: 'rename',
-                    child: Text('Переименовать'),
+              trailing: moreMenu([
+                p.PopupMenuItem(
+                  label: 'Переименовать',
+                  glyph: AppGlyphs.edit,
+                  onPressed: () =>
+                      rename(d['id'] as String, d['name'] as String),
+                ),
+                if (store.paired && d['id'] != store.deviceId)
+                  p.PopupMenuItem(
+                    label: 'Отключить устройство',
+                    glyph: AppGlyphs.delete,
+                    danger: true,
+                    onPressed: () => revoke(d),
                   ),
-                  if (store.paired && d['id'] != store.deviceId)
-                    const m.PopupMenuItem(
-                      value: 'revoke',
-                      child: Text('Отключить устройство'),
-                    ),
-                ],
-              ),
+              ]),
             ),
           ),
         ),
@@ -1504,42 +1502,125 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 }
 
-Widget field(
-  TextEditingController c,
-  String label, {
-  bool secret = false,
-  int lines = 1,
-}) => Padding(
-  padding: const EdgeInsets.only(bottom: 12),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+class SingleInput extends StatefulWidget {
+  const SingleInput({
+    super.key,
+    required this.title,
+    required this.label,
+    this.initial = '',
+    this.secret = false,
+  });
+  final String title, label, initial;
+  final bool secret;
+  @override
+  State<SingleInput> createState() => _SingleInputState();
+}
+
+class _SingleInputState extends State<SingleInput> {
+  late final value = TextEditingController(text: widget.initial);
+  String? error;
+  @override
+  void dispose() {
+    value.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => EditorPanel(
+    title: widget.title,
+    saveLabel: widget.secret ? 'Отключить' : 'Сохранить',
+    error: error,
+    onSave: () {
+      if (value.text.trim().isEmpty) {
+        setState(() => error = 'Заполни поле');
+        return;
+      }
+      Navigator.pop(context, widget.secret ? value.text : value.text.trim());
+    },
     children: [
-      Text(
-        label,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-      ),
-      const SizedBox(height: 6),
-      p.TextField(
-        controller: c,
-        obscureText: secret,
-        maxLines: lines,
-        decoration: p.InputDecoration(hintText: label),
-      ),
+      sectionPanel(null, [
+        InlineField(
+          value,
+          widget.label,
+          secret: widget.secret,
+          autofocus: true,
+        ),
+      ]),
+      if (widget.secret)
+        const Padding(
+          padding: EdgeInsets.all(14),
+          child: Text(
+            'Устройство потеряет доступ к серверу. Загруженные на него данные останутся.',
+          ),
+        ),
     ],
-  ),
-);
-Widget iconPicker(String value, ValueChanged<String> set) => Wrap(
-  spacing: 6,
-  runSpacing: 6,
-  children: [
-    for (final e in icons.entries)
-      m.ChoiceChip(
-        label: Icon(e.value, size: 19),
-        tooltip: e.key,
-        selected: e.key == value,
-        onSelected: (_) => set(e.key),
+  );
+}
+
+Widget iconPicker(String value, ValueChanged<String> select) => Builder(
+  builder: (context) {
+    final s = p.Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(10),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final e in const {
+            'bell': 'Колокольчик',
+            'pill': 'Таблетка',
+            'heart': 'Сердце',
+            'sparkles': 'Искры',
+            'book': 'Книга',
+            'coffee': 'Кофе',
+            'water': 'Вода',
+            'work': 'Работа',
+            'home': 'Дом',
+            'exercise': 'Спорт',
+            'calendar': 'Календарь',
+            'moon': 'Луна',
+            'sun': 'Солнце',
+            'shopping': 'Покупки',
+            'pet': 'Питомец',
+            'clock': 'Часы',
+            'target': 'Цель',
+            'star': 'Звезда',
+            'bolt': 'Молния',
+            'devices': 'Устройства',
+            'camera': 'Камера',
+            'pin': 'Булавка',
+            'lock': 'Замок',
+            'palette': 'Палитра',
+            'puzzle': 'Пазл',
+            'layers': 'Слои',
+            'power': 'Питание',
+          }.entries)
+            m.Tooltip(
+              message: e.value,
+              child: SpringPress(
+                selected: e.key == value,
+                onTap: () => select(e.key),
+                child: AnimatedContainer(
+                  duration: motionDuration(context),
+                  width: 42,
+                  height: 42,
+                  decoration: ShapeDecoration(
+                    shape: continuous(15),
+                    color: e.key == value ? s.primary : const Color(0x00000000),
+                  ),
+                  child: reminderIcon(
+                    e.key,
+                    e.key == value ? s.onPrimary : s.onSurface,
+                    23,
+                    selected: e.key == value,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
-  ],
+    );
+  },
 );
 
 class ReminderEditor extends StatefulWidget {
@@ -1630,116 +1711,65 @@ class _ReminderEditorState extends State<ReminderEditor> {
 
   @override
   Widget build(BuildContext context) => EditorPanel(
-    title: Text(
-      widget.existing == null ? 'Новое напоминание' : 'Изменить напоминание',
-    ),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            field(title, 'Название'),
-            field(note, 'Заметка (необязательно)', lines: 3),
-            m.DropdownButtonFormField<String>(
-              initialValue: group,
-              isExpanded: true,
-              decoration: const m.InputDecoration(labelText: 'Группа'),
-              items: widget.groups
-                  .where(
-                    (g) =>
-                        widget.existing == null ||
-                        g.shared == widget.existing!.shared,
-                  )
-                  .map(
-                    (g) =>
-                        m.DropdownMenuItem(value: g.id, child: Text(g.title)),
-                  )
-                  .toList(),
-              onChanged: (v) => setState(() => group = v!),
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              children: [
-                p.OutlinedButton.icon(
-                  onPressed: () async {
-                    final selected = await m.showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (selected != null)
-                      setState(
-                        () => date = DateTime(
-                          selected.year,
-                          selected.month,
-                          selected.day,
-                          date.hour,
-                          date.minute,
-                        ),
-                      );
-                  },
-                  icon: const Icon(LucideIcons.calendar, size: 17),
-                  label: Text(dateLabel(date)),
-                ),
-                p.OutlinedButton.icon(
-                  onPressed: () async {
-                    final selected = await m.showTimePicker(
-                      context: context,
-                      initialTime: m.TimeOfDay.fromDateTime(date),
-                    );
-                    if (selected != null)
-                      setState(
-                        () => date = DateTime(
-                          date.year,
-                          date.month,
-                          date.day,
-                          selected.hour,
-                          selected.minute,
-                        ),
-                      );
-                  },
-                  icon: const Icon(LucideIcons.clock, size: 17),
-                  label: Text(timeLabel(date)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            m.DropdownButtonFormField<String>(
-              initialValue: repeat,
-              decoration: const m.InputDecoration(labelText: 'Повторение'),
-              items: const [
-                m.DropdownMenuItem(value: 'once', child: Text('Один раз')),
-                m.DropdownMenuItem(value: 'daily', child: Text('Каждый день')),
-                m.DropdownMenuItem(
-                  value: 'weekly',
-                  child: Text('Каждую неделю'),
-                ),
-              ],
-              onChanged: (v) => setState(() => repeat = v!),
-            ),
-            const SizedBox(height: 16),
-            const Text('Иконка'),
-            const SizedBox(height: 5),
-            iconPicker(icon, (v) => setState(() => icon = v)),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: m.Theme.of(context).colorScheme.error),
+    title: widget.existing == null
+        ? 'Новое напоминание'
+        : 'Изменить напоминание',
+    onSave: save,
+    error: error,
+    children: [
+      sectionPanel('Основное', [
+        InlineField(title, 'Название', hint: 'Что напомнить?'),
+        options('Группа', group, {
+          for (final g in widget.groups)
+            if (widget.existing == null || g.shared == widget.existing!.shared)
+              g.id: g.title,
+        }, (v) => setState(() => group = v)),
+        InlineField(note, 'Заметка', hint: 'Необязательно', lines: 3),
+      ]),
+      sectionPanel('Расписание', [
+        valueLine('Дата', dateLabel(date), AppGlyphs.chevronForward, () async {
+          final picked = await m.showDatePicker(
+            context: context,
+            initialDate: date,
+            firstDate: DateTime(2020),
+            lastDate: DateTime(2100),
+          );
+          if (mounted && picked != null)
+            setState(
+              () => date = DateTime(
+                picked.year,
+                picked.month,
+                picked.day,
+                date.hour,
+                date.minute,
               ),
-          ],
-        ),
-      ),
-    ),
-    actions: [
-      p.TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      p.FilledButton(onPressed: save, child: const Text('Сохранить')),
+            );
+        }),
+        valueLine('Время', timeLabel(date), AppGlyphs.clock, () async {
+          final picked = await m.showTimePicker(
+            context: context,
+            initialTime: m.TimeOfDay.fromDateTime(date),
+          );
+          if (mounted && picked != null)
+            setState(
+              () => date = DateTime(
+                date.year,
+                date.month,
+                date.day,
+                picked.hour,
+                picked.minute,
+              ),
+            );
+        }),
+        options('Повторение', repeat, const {
+          'once': 'Один раз',
+          'daily': 'Каждый день',
+          'weekly': 'Каждую неделю',
+        }, (v) => setState(() => repeat = v)),
+      ]),
+      sectionPanel('Значок', [
+        iconPicker(icon, (v) => setState(() => icon = v)),
+      ]),
     ],
   );
 }
@@ -1774,84 +1804,83 @@ class _GroupEditorState extends State<GroupEditor> {
     super.dispose();
   }
 
+  String? error;
   @override
   Widget build(BuildContext context) => EditorPanel(
-    title: Text(widget.existing == null ? 'Новая группа' : 'Изменить группу'),
-    content: SizedBox(
-      width: 420,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            field(name, 'Название'),
-            const Text('Цвет'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final c in colors)
-                  m.ChoiceChip(
-                    label: Container(
-                      width: 21,
-                      height: 21,
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    selected: color == c,
-                    onSelected: (_) => setState(() => color = c),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text('Иконка'),
-            iconPicker(icon, (v) => setState(() => icon = v)),
-            const SizedBox(height: 12),
-            p.ListRow(
-              title: const Text('Синхронизировать'),
-              subtitle: Text(
-                widget.existing != null
-                    ? 'Тип группы нельзя изменить после создания'
-                    : widget.paired
-                    ? 'Доступна всем подключённым устройствам'
-                    : 'Сначала подключи сервер',
-              ),
-              trailing: p.Switch(
-                value: shared,
-                onChanged: widget.paired && widget.existing == null
-                    ? (v) => setState(() => shared = v)
-                    : null,
-              ),
-            ),
-          ],
+    title: widget.existing == null ? 'Новая группа' : 'Изменить группу',
+    error: error,
+    onSave: () {
+      if (name.text.trim().isEmpty || name.text.length > 80) {
+        setState(() => error = 'Введи название до 80 символов');
+        return;
+      }
+      Navigator.pop(
+        context,
+        Entry(
+          id: widget.existing?.id ?? newId(),
+          kind: 'group',
+          data: {
+            'name': name.text.trim(),
+            'icon': icon,
+            'color': color.toARGB32(),
+            'shared': shared,
+          },
         ),
-      ),
-    ),
-    actions: [
-      p.TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      p.FilledButton(
-        onPressed: () {
-          if (name.text.trim().isNotEmpty && name.text.length <= 80)
-            Navigator.pop(
-              context,
-              Entry(
-                id: widget.existing?.id ?? newId(),
-                kind: 'group',
-                data: {
-                  'name': name.text.trim(),
-                  'icon': icon,
-                  'color': color.toARGB32(),
-                  'shared': shared,
-                },
-              ),
-            );
-        },
-        child: const Text('Сохранить'),
-      ),
+      );
+    },
+    children: [
+      sectionPanel('Основное', [
+        InlineField(name, 'Название', hint: 'Имя группы'),
+        p.ListRow(
+          title: const Text('Синхронизировать'),
+          subtitle: Text(
+            widget.existing != null
+                ? 'Тип хранения задан при создании'
+                : widget.paired
+                ? 'Доступна доверенным устройствам'
+                : 'Сначала подключи сервер',
+          ),
+          trailing: p.Switch(
+            value: shared,
+            onChanged: widget.paired && widget.existing == null
+                ? (v) => setState(() => shared = v)
+                : null,
+          ),
+        ),
+      ]),
+      sectionPanel('Цвет', [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in colors)
+                SpringPress(
+                  selected: color == c,
+                  onTap: () => setState(() => color = c),
+                  child: Container(
+                    height: 36,
+                    width: 36,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: c),
+                    child: color == c
+                        ? const Center(
+                            child: GlyphIcon(
+                              AppGlyphs.check,
+                              color: Color(0xff171419),
+                              size: 22,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ]),
+      sectionPanel('Значок', [
+        iconPicker(icon, (v) => setState(() => icon = v)),
+      ]),
     ],
   );
 }
@@ -1881,42 +1910,36 @@ class _PairEditorState extends State<PairEditor> {
     super.dispose();
   }
 
+  String? error;
   @override
   Widget build(BuildContext context) => EditorPanel(
-    title: const Text('Подключить свой сервер'),
-    content: SizedBox(
-      width: 420,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            field(url, 'HTTPS-адрес'),
-            field(secret, 'Секрет подключения', secret: true),
-            field(name, 'Имя устройства'),
-            const Text(
-              'Все подключённые устройства смогут видеть и изменять синхронизируемые группы. Подключай только доверенные устройства.',
-            ),
-          ],
+    title: 'Подключить свой сервер',
+    saveLabel: 'Подключить',
+    error: error,
+    onSave: () {
+      if (url.text.trim().isEmpty ||
+          secret.text.isEmpty ||
+          name.text.trim().isEmpty) {
+        setState(() => error = 'Заполни все поля');
+        return;
+      }
+      Navigator.pop(context, {
+        'url': url.text,
+        'secret': secret.text,
+        'name': name.text.trim(),
+      });
+    },
+    children: [
+      sectionPanel('Сервер', [
+        InlineField(url, 'Адрес', hint: 'https://'),
+        InlineField(secret, 'Секрет', secret: true, hint: 'Ключ подключения'),
+        InlineField(name, 'Устройство', hint: 'Имя'),
+      ]),
+      const Padding(
+        padding: EdgeInsets.all(14),
+        child: Text(
+          'Все подключённые устройства смогут видеть и изменять синхронизируемые группы. Подключай только доверенные устройства.',
         ),
-      ),
-    ),
-    actions: [
-      p.TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      p.FilledButton(
-        onPressed: () {
-          if (url.text.trim().isNotEmpty &&
-              secret.text.isNotEmpty &&
-              name.text.trim().isNotEmpty)
-            Navigator.pop(context, {
-              'url': url.text,
-              'secret': secret.text,
-              'name': name.text.trim(),
-            });
-        },
-        child: const Text('Подключить'),
       ),
     ],
   );
@@ -1950,47 +1973,27 @@ class _MessageEditorState extends State<MessageEditor> {
     super.dispose();
   }
 
+  String? error;
   @override
   Widget build(BuildContext context) => EditorPanel(
-    title: const Text('Отправить напоминание'),
-    content: SizedBox(
-      width: 400,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          m.DropdownButtonFormField<String>(
-            initialValue: target,
-            isExpanded: true,
-            items: widget.targets
-                .map(
-                  (d) => m.DropdownMenuItem(
-                    value: d['id'] as String,
-                    child: Text(
-                      d['name'] as String,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => target = v!),
-          ),
-          const SizedBox(height: 14),
-          field(message, 'Сообщение', lines: 3),
-        ],
-      ),
-    ),
-    actions: [
-      p.TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      p.FilledButton(
-        onPressed: () {
-          if (message.text.trim().isNotEmpty && message.text.length <= 300)
-            Navigator.pop(context, {'to': target, 'text': message.text.trim()});
-        },
-        child: const Text('Отправить'),
-      ),
+    title: 'Отправить напоминание',
+    saveLabel: 'Отправить',
+    error: error,
+    onSave: () {
+      if (message.text.trim().isEmpty || message.text.length > 300) {
+        setState(() => error = 'Введи сообщение до 300 символов');
+        return;
+      }
+      Navigator.pop(context, {'to': target, 'text': message.text.trim()});
+    },
+    children: [
+      sectionPanel(null, [
+        options('Получатель', target, {
+          for (final d in widget.targets)
+            (d['id'] as String): d['name'] as String,
+        }, (v) => setState(() => target = v)),
+        InlineField(message, 'Сообщение', lines: 3),
+      ]),
     ],
   );
 }
