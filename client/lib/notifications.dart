@@ -76,12 +76,13 @@ class RemindersNotifier {
         ),
       );
       available = true;
-      if (Platform.isAndroid)
+      if (Platform.isAndroid) {
         androidAllowed = await plugin
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
             >()
             ?.areNotificationsEnabled();
+      }
     } catch (e) {
       error = 'Уведомления недоступны: $e';
     }
@@ -128,13 +129,14 @@ class RemindersNotifier {
         final candidates = <({Entry record, DateTime date, String key})>[];
         for (final r in store.reminders) {
           for (final date in upcoming(r, now)) {
-            if (!store.done(r, date))
+            if (!store.done(r, date)) {
               candidates.add((
                 record: r,
                 date: date,
                 key:
                     '${store.sound ? 'ring' : 'quiet'}|${occurrenceId(r.id, date)}|${r.title}|${r.data['note'] ?? ''}',
               ));
+            }
           }
         }
         candidates.sort((a, b) => a.date.compareTo(b.date));
@@ -148,8 +150,9 @@ class RemindersNotifier {
         }
         for (final item in desired) {
           final id = notificationId(item.key);
-          if (store.scheduled.contains(item.key) && existing.contains(id))
+          if (store.scheduled.contains(item.key) && existing.contains(id)) {
             continue;
+          }
           final time = tz.TZDateTime.from(item.date, tz.local);
           try {
             await plugin.zonedSchedule(

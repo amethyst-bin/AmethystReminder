@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
+import 'pickers.dart';
 import 'package:prism_ui/icons/icons.dart' show GlyphIcon;
 
 import 'app_glyphs.dart';
@@ -53,12 +54,7 @@ class WeekStrip extends StatelessWidget {
                 child: Center(
                   child: p.TextButton(
                     onPressed: () async {
-                      final picked = await m.showDatePicker(
-                        context: context,
-                        initialDate: day,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2100),
-                      );
+                      final picked = await pickDate(context, day);
                       if (picked != null) onChanged(picked);
                     },
                     child: Text('${_months[day.month - 1]} ${day.year}'),

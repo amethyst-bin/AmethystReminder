@@ -3,6 +3,7 @@ import 'package:amethyst_reminder/model.dart';
 import 'package:amethyst_reminder/notifications.dart';
 import 'package:amethyst_reminder/store.dart';
 import 'package:amethyst_reminder/ui/forms.dart';
+import 'package:amethyst_reminder/ui/theme_preview.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:amethyst_reminder/sound.dart';
@@ -12,9 +13,15 @@ import 'package:timezone/data/latest_all.dart' as tz;
 // No host notifications, network, or filesystem writes in widget tests.
 class _MemoryStore extends ReminderStore {
   @override
+  Future<void> persist() async {}
+  @override
   Future<void> importBackgroundInbox() async {}
   @override
-  Future<void> sync() async {}
+  Future<void> sync() async {
+    onSync?.call();
+  }
+
+  void Function()? onSync;
   @override
   Future<void> change(Entry e) async {
     entries[e.id] = e;
@@ -30,7 +37,7 @@ class _SilentNotifier extends RemindersNotifier {
   Future<void> update(ReminderStore store) async {}
 }
 
-_MemoryStore fixture() {
+_MemoryStore _fixture() {
   final store = _MemoryStore();
   store.entries['personal'] = Entry(
     id: 'personal',
@@ -85,7 +92,7 @@ void main() {
       tester.view.physicalSize = m.Size(width, height);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final store = fixture();
+      final store = _fixture();
       await tester.pumpWidget(
         ReminderApp(store: store, notifier: _SilentNotifier()),
       );
@@ -101,7 +108,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(find.text('История'), findsNothing);
-      final filter = find.byType(p.SegmentedControl<String>);
+      final filter = find.byKey(const m.ValueKey('group-filter'));
       expect(filter, findsOneWidget);
       expect(
         tester.getTopLeft(filter).dy,
@@ -109,12 +116,10 @@ void main() {
       );
       await tester.enterText(find.byType(m.EditableText).first, 'книгу');
       await tester.pumpAndSettle();
-      tester.widget<p.SegmentedControl<String>>(filter).onChanged('personal');
+      await tester.tap(find.text('Моя группа').first);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<p.SegmentedControl<String>>(filter).value,
-        'personal',
-      );
+      expect(find.text('Моя группа'), findsNWidgets(2));
+      expect(find.byIcon(icons['book']!), findsWidgets);
       expect(find.text('Прочитать книгу'), findsOneWidget);
       expect(
         tester
@@ -142,6 +147,12 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(find.text(expected), findsOneWidget);
+        if (label == 'Оформление') {
+          await tester.tap(find.byType(ThemePreview).at(2));
+          await tester.pumpAndSettle();
+          expect(store.systemTheme, isFalse);
+          expect(store.dark, isTrue);
+        }
         expect(tester.takeException(), isNull);
         await tester.tap(find.byTooltip('Назад').first);
         await tester.pumpAndSettle();
@@ -151,6 +162,41 @@ void main() {
     });
   }
 
+  testWidgets('phone shows desktop completion on resume', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const m.Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = _fixture()..enabled = true;
+    final r = store.reminders.single;
+    r.data['shared'] = true;
+    store.groups.single.data['shared'] = true;
+    await tester.pumpWidget(
+      ReminderApp(store: store, notifier: _SilentNotifier()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Выполнено'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(m.AppLifecycleState.paused);
+    store.onSync = () => store.mergeBackgroundCompletions({
+      'deviceId': store.deviceId,
+      'records': [
+        Entry(
+          id: occurrenceId(r.id, r.due.toUtc()),
+          kind: 'completion',
+          data: {'shared': true, 'done': true},
+          actorName: 'Desktop',
+          revision: 1,
+        ).toJson(),
+      ],
+    });
+    tester.binding.handleAppLifecycleStateChanged(m.AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('✓ Desktop'), findsOneWidget);
+    expect(tester.widget<p.Checkbox>(find.byType(p.Checkbox)).value, isTrue);
+    await tester.pumpWidget(const m.SizedBox.shrink());
+    store.dispose();
+  });
+
   testWidgets(
     'desktop form validates and cancels without changing the schedule',
     (tester) async {
@@ -158,7 +204,7 @@ void main() {
       tester.view.physicalSize = const m.Size(920, 720);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final store = fixture()..glass = false;
+      final store = _fixture()..glass = false;
       await tester.pumpWidget(
         ReminderApp(store: store, notifier: _SilentNotifier()),
       );
@@ -184,7 +230,7 @@ void main() {
     tester.view.physicalSize = const m.Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final store = fixture();
+    final store = _fixture();
     await tester.pumpWidget(
       ReminderApp(store: store, notifier: _SilentNotifier()),
     );
@@ -194,6 +240,23 @@ void main() {
     expect(find.byType(m.BottomSheet), findsNothing);
     expect(find.byType(EditorPanel), findsOneWidget);
     expect(find.text('Новое напоминание'), findsOneWidget);
+    await tester.tap(find.text('Дата'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пн'), findsWidgets);
+    await tester.tap(find.text('17').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Время'));
+    await tester.pumpAndSettle();
+    expect(find.byType(m.ListWheelScrollView), findsNWidgets(2));
+    await tester.drag(
+      find.byType(m.ListWheelScrollView).first,
+      const m.Offset(0, 88),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
     final field = find.byType(m.EditableText).first;
     await tester.enterText(field, 'Новая задача');
     await tester.tap(find.text('Повторение'));
@@ -205,7 +268,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       store.reminders.any(
-        (e) => e.title == 'Новая задача' && e.repeat == 'daily',
+        (e) =>
+            e.title == 'Новая задача' && e.repeat == 'daily' && e.due.day == 17,
       ),
       isTrue,
     );

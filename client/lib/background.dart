@@ -28,22 +28,37 @@ void callbackDispatcher() {
       );
       final url = data['url'] as String? ?? '';
       if (token == null || url.isEmpty) return true;
-      Future<Json> post(List<String> ack) async {
+      Future<Json> post(List<String> ack, {bool pull = false}) async {
         final response = await http
             .post(
-              Uri.parse('$url/v1/inbox'),
+              Uri.parse('$url/v1/${pull ? 'sync' : 'inbox'}'),
               headers: {
                 'Authorization': 'Bearer $token',
                 'Content-Type': 'application/json',
               },
-              body: jsonEncode({'ack': ack}),
+              body: jsonEncode({
+                'ack': ack,
+                if (pull) 'cursor': data['cursor'] ?? 0,
+              }),
             )
             .timeout(const Duration(seconds: 15));
         if (response.statusCode != 200) throw Exception('Inbox unavailable');
         return jsonDecode(response.body) as Json;
       }
 
-      final result = await post([]);
+      // Fetch the same mailbox plus changes since the foreground cursor.
+      // Never send the outbox or advance that cursor from this isolate.
+      final result = await post([], pull: true);
+      final completions = (result['records'] as List)
+          .where((record) => record['kind'] == 'completion')
+          .toList();
+      final cache = File('${dir.path}/background-completions.json');
+      final temp = File('${cache.path}.tmp');
+      await temp.writeAsString(
+        jsonEncode({'deviceId': data['deviceId'], 'records': completions}),
+        flush: true,
+      );
+      await temp.rename(cache.path);
       final plugin = FlutterLocalNotificationsPlugin();
       await plugin.initialize(
         const InitializationSettings(

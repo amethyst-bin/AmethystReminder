@@ -25,6 +25,11 @@ class ReminderStore extends ChangeNotifier {
       url = '',
       token = '';
   bool glass = true, sound = true;
+  bool pureBlack = true, floatingBar = true, slideTabs = true;
+  bool ultra = false, filledIcons = false, sidebarGlass = false;
+  int textPercent = 0;
+  static const fonts = ['Системный', 'serif', 'monospace'];
+  String font = fonts.first;
   int cursor = 0;
   int accentColor = 0xFF9568CE;
   bool enabled = false, syncing = false, dark = false, systemTheme = true;
@@ -78,6 +83,16 @@ class ReminderStore extends ChangeNotifier {
       enabled = j['enabled'] == true;
       glass = j['glass'] != false;
       sound = j['sound'] != false;
+      pureBlack = j['pureBlack'] != false;
+      floatingBar = j['floatingBar'] != false;
+      slideTabs = j['slideTabs'] != false;
+      ultra = j['ultra'] == true;
+      sidebarGlass = j['sidebarGlass'] == true;
+      filledIcons = j['filledIcons'] == true;
+      if (fonts.contains(j['font'])) font = j['font'] as String;
+      if (const [90, 100, 110, 120].contains(j['textPercent'])) {
+        textPercent = j['textPercent'] as int;
+      }
       dark = j['dark'] == true;
       systemTheme = j['systemTheme'] != false;
       final savedAccent = j['accentColor'];
@@ -125,6 +140,14 @@ class ReminderStore extends ChangeNotifier {
       'cursor': cursor,
       'enabled': enabled,
       'glass': glass,
+      'pureBlack': pureBlack,
+      'floatingBar': floatingBar,
+      'slideTabs': slideTabs,
+      'ultra': ultra,
+      'sidebarGlass': sidebarGlass,
+      'filledIcons': filledIcons,
+      'textPercent': textPercent,
+      'font': font,
       'sound': sound,
       'dark': dark,
       'systemTheme': systemTheme,
@@ -141,8 +164,9 @@ class ReminderStore extends ChangeNotifier {
 
   Future<void> change(Entry e) async {
     final old = entries[e.id];
-    if (old != null && old.shared != e.shared)
+    if (old != null && old.shared != e.shared) {
       throw StateError('Storage scope cannot be changed in place');
+    }
     final record = Entry(
       id: e.id,
       kind: e.kind,
@@ -171,8 +195,11 @@ class ReminderStore extends ChangeNotifier {
 
   Entry? completion(Entry r, DateTime date) =>
       entries[occurrenceId(r.id, date)];
-  bool done(Entry r, DateTime date) =>
-      completion(r, date)?.data['done'] == true;
+  bool done(Entry r, DateTime date) {
+    final record = completion(r, date);
+    return record != null && !record.deleted && record.data['done'] == true;
+  }
+
   Future<void> toggle(Entry r, DateTime date) => change(
     Entry(
       id: occurrenceId(r.id, date),
@@ -205,26 +232,29 @@ class ReminderStore extends ChangeNotifier {
         )
         .timeout(const Duration(seconds: 15));
     final result = jsonDecode(response.body) as Json;
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(result['error'] ?? 'HTTP ${response.statusCode}');
+    }
     return result;
   }
 
   Future<void> pair(String address, String secret, String name) async {
     if (paired) throw Exception('Устройство уже связано с сервером');
     final base = address.trim().replaceFirst(RegExp(r'/+$'), '');
-    if (url.isNotEmpty && url != base)
+    if (url.isNotEmpty && url != base) {
       throw Exception(
         'Повторное подключение разрешено только к прежнему серверу',
       );
+    }
     final u = Uri.parse(base);
     if (u.scheme != 'https' ||
         u.host.isEmpty ||
         u.userInfo.isNotEmpty ||
         u.hasQuery ||
         u.hasFragment ||
-        u.path.isNotEmpty)
+        u.path.isNotEmpty) {
       throw Exception('Укажите HTTPS-адрес сервера без пути');
+    }
     final result = await _post(
       'enroll',
       {'secret': secret, 'name': name, 'platform': Platform.operatingSystem},
@@ -248,11 +278,31 @@ class ReminderStore extends ChangeNotifier {
     bool? system,
     bool? darkMode,
     int? accent,
+    bool? black,
+    bool? floating,
+    bool? sidebar,
+    bool? slide,
+    bool? filled,
+    int? glassLevel,
+    int? scale,
+    String? family,
   }) async {
+    pureBlack = black ?? pureBlack;
+    floatingBar = floating ?? floatingBar;
+    sidebarGlass = sidebar ?? sidebarGlass;
+    slideTabs = slide ?? slideTabs;
+    filledIcons = filled ?? filledIcons;
+    textPercent = scale ?? textPercent;
+    font = family ?? font;
+    if (glassLevel != null) {
+      glass = glassLevel != 0;
+      ultra = glassLevel == 2;
+    }
     systemTheme = system ?? systemTheme;
     dark = darkMode ?? dark;
-    if (accent != null && accent >= 0xFF000000 && accent <= 0xFFFFFFFF)
+    if (accent != null && accent >= 0xFF000000 && accent <= 0xFFFFFFFF) {
       accentColor = accent;
+    }
     await persist();
     notifyListeners();
   }
@@ -274,7 +324,34 @@ class ReminderStore extends ChangeNotifier {
 
   // Background isolates write a separate mailbox; the main isolate alone
   // owns amethyst.json and its outbox/cursor.
+  // The cache is a preview only. A normal exchange still fetches every
+  // revision, including groups and reminders, before advancing the cursor.
+  void mergeBackgroundCompletions(Json cache) {
+    if (!enabled || cache['deviceId'] != deviceId) return;
+    final dirty = pending.map((op) => (op['record'] as Map)['id']).toSet();
+    var changed = false;
+    for (final raw in cache['records'] as List) {
+      final e = Entry.fromJson(raw as Json);
+      if (e.kind != 'completion' ||
+          !e.shared ||
+          dirty.contains(e.id) ||
+          e.revision <= cursor ||
+          e.revision <= (entries[e.id]?.revision ?? 0)) {
+        continue;
+      }
+      entries[e.id] = e;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   Future<void> importBackgroundInbox() async {
+    final cache = File('${_file.parent.path}/background-completions.json');
+    if (enabled && await cache.exists()) {
+      mergeBackgroundCompletions(
+        jsonDecode(await cache.readAsString()) as Json,
+      );
+    }
     final dir = Directory('${_file.parent.path}/background-inbox');
     if (!await dir.exists()) return;
     final imported = <File>[];

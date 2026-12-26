@@ -77,6 +77,8 @@ DateTime? occurrenceOn(Entry r, DateTime day) {
     if (date.isBefore(first)) continue;
     if (r.repeat == 'once' && date != first) continue;
     if (r.repeat == 'weekly' && date.weekday != first.weekday) continue;
+    // The device calendar follows Dart's local zone. tz.local can still be
+    // UTC if platform zone detection failed or the device changed zone.
     final value = r.repeat == 'once'
         ? r.due
         : tz.TZDateTime(
@@ -86,11 +88,12 @@ DateTime? occurrenceOn(Entry r, DateTime day) {
             date.day,
             start.hour,
             start.minute,
-          ).toLocal();
+          ).native.toLocal();
     if (value.year == day.year &&
         value.month == day.month &&
-        value.day == day.day)
+        value.day == day.day) {
       return value;
+    }
   }
   return null;
 }
