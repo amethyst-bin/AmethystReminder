@@ -16,12 +16,13 @@ class Pane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = p.Theme.of(context).colorScheme;
-    if (!p.LiquidGlassScope.of(context))
+    if (!p.LiquidGlassScope.of(context)) {
       return p.Surface(
         color: s.surfaceContainerHigh,
         shape: continuous(radius),
         child: child,
       );
+    }
     return p.LiquidGlass(
       style: p.LiquidGlassStyle.regular(s),
       borderRadius: BorderRadius.circular(radius),
@@ -319,44 +320,58 @@ class _InlineFieldState extends State<InlineField> {
   }
 }
 
-Widget valueLine(String label, String value, Glyph glyph, VoidCallback tap) =>
-    Builder(
-      builder: (context) {
-        final s = p.Theme.of(context).colorScheme;
-        return FormLine(
-          label,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Flexible(
-                child: Text(
-                  value,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: s.onSurfaceVariant, fontSize: 15),
-                ),
-              ),
-              const SizedBox(width: 6),
-              GlyphIcon(glyph, size: 17, color: s.onSurfaceVariant),
-            ],
+Widget valueLine(
+  String label,
+  String value,
+  Glyph glyph,
+  VoidCallback tap, {
+  Widget? leading,
+}) => Builder(
+  builder: (context) {
+    final s = p.Theme.of(context).colorScheme;
+    return FormLine(
+      label,
+      Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (leading != null) ...[leading, const SizedBox(width: 6)],
+          Flexible(
+            child: Text(
+              value,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: s.onSurfaceVariant, fontSize: 15),
+            ),
           ),
-          tap: tap,
-        );
-      },
+          const SizedBox(width: 6),
+          GlyphIcon(glyph, size: 17, color: s.onSurfaceVariant),
+        ],
+      ),
+      tap: tap,
     );
+  },
+);
 
 Widget options(
   String label,
   String value,
   Map<String, String> items,
-  ValueChanged<String> select,
-) => p.PopupAnchor(
-  targetBuilder: (open) =>
-      valueLine(label, items[value] ?? 'Выбрать', AppGlyphs.picker, open),
+  ValueChanged<String> select, {
+  Widget? leading,
+  Map<String, Glyph>? glyphs,
+}) => p.PopupAnchor(
+  targetBuilder: (open) => valueLine(
+    label,
+    items[value] ?? 'Выбрать',
+    AppGlyphs.picker,
+    open,
+    leading: leading,
+  ),
   popupBuilder: (_) => p.PopupMenu(
     items: [
       for (final option in items.entries)
         p.PopupMenuItem(
           label: option.value,
+          glyph: glyphs?[option.key],
           checked: option.key == value,
           onPressed: () => select(option.key),
         ),

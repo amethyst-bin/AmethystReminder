@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -124,7 +122,8 @@ class _SpringPressState extends State<SpringPress> {
 }
 
 class PageMotion extends StatelessWidget {
-  const PageMotion({super.key, required this.child});
+  const PageMotion({super.key, required this.child, this.slide = true});
+  final bool slide;
   final Widget child;
 
   @override
@@ -137,14 +136,14 @@ class PageMotion extends StatelessWidget {
       children: [
         for (final old in previous)
           IgnorePointer(child: ExcludeSemantics(child: old)),
-        if (current != null) current,
+        ?current,
       ],
     ),
     transitionBuilder: (child, animation) => FadeTransition(
       opacity: animation,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, .025),
+          begin: slide ? const Offset(.08, 0) : Offset.zero,
           end: Offset.zero,
         ).animate(animation),
         child: child,

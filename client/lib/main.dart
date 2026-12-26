@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
+import 'ui/pickers.dart';
+import 'ui/theme_preview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -74,6 +76,11 @@ Widget reminderIcon(
         );
 }
 
+Widget groupIcon(Entry g) => reminderIcon(
+  g.icon,
+  Color(g.data['color'] as int? ?? amethyst.toARGB32()),
+  18,
+);
 const colors = [
   amethyst,
   Color(0xFF76A5DC),
@@ -119,14 +126,15 @@ class ReminderApp extends StatelessWidget {
   final ReminderStore store;
   final RemindersNotifier notifier;
   // Stable theme objects prevent each sync tick from restarting theme motion.
-  static final _themes = <(int, Brightness), p.ThemeData>{};
+  static final _themes = <(int, Brightness, String), p.ThemeData>{};
   p.ThemeData themeFor(Brightness brightness) {
-    final key = (store.accentColor, brightness);
+    final key = (store.accentColor, brightness, store.font);
     // Limit the cache if a configuration file was manually customized.
     if (_themes.length > 16) _themes.clear();
     return _themes.putIfAbsent(
       key,
       () => p.ThemeData(
+        fontFamily: store.font == ReminderStore.fonts.first ? null : store.font,
         colorScheme: p.ColorScheme.fromSeed(
           seedColor: Color(store.accentColor),
           style: p.ColorStyle.soft,
@@ -142,7 +150,12 @@ class ReminderApp extends StatelessWidget {
     builder: (context, _) => p.PrismApp(
       title: 'Amethyst Reminder',
       debugShowCheckedModeBanner: false,
-      liquidGlass: store.glass ? p.LiquidGlassQuality.standard : null,
+      textScale: store.textPercent == 0 ? null : store.textPercent / 100,
+      liquidGlass: !store.glass
+          ? null
+          : store.ultra
+          ? p.LiquidGlassQuality.ultra
+          : p.LiquidGlassQuality.standard,
       theme: themeFor(Brightness.light),
       darkTheme: themeFor(Brightness.dark),
       themeMode: store.systemTheme
@@ -197,15 +210,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   ReminderStore get store => widget.store;
   RemindersNotifier get notifier => widget.notifier;
   DateTime day = DateTime.now();
+  late DateTime lastToday;
+
   String page = 'today';
   String? group;
   String search = '';
   Timer? timer;
-  bool ticking = false;
+  bool ticking = false, tickRequested = false;
   bool showDone = true;
   @override
   void initState() {
     super.initState();
+    lastToday = day;
     WidgetsBinding.instance.addObserver(this);
     store.addListener(_changed);
     timer = Timer.periodic(const Duration(seconds: 15), (_) => _tick());
@@ -226,25 +242,42 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   void _changed() {
-    if (mounted)
+    if (mounted) {
       setState(() {
-        if (group != null && store.entries[group]?.deleted != false)
+        if (group != null && store.entries[group]?.deleted != false) {
           group = null;
+        }
       });
+    }
   }
 
   Future<void> _tick() async {
-    if (ticking) return;
+    final today = DateTime.now();
+    if (!sameDay(lastToday, today)) {
+      if (sameDay(day, lastToday) && mounted) setState(() => day = today);
+      lastToday = today;
+    }
+    if (ticking) {
+      tickRequested = true;
+      return;
+    }
     ticking = true;
     try {
-      await store.importBackgroundInbox();
-      await notifier.update(store);
+      try {
+        await store.importBackgroundInbox();
+      } catch (_) {
+        // A damaged background cache must never block the full exchange.
+      }
       await store.sync();
       await notifier.update(store);
     } catch (e) {
       if (mounted) setState(() => store.status = 'Ошибка синхронизации: $e');
     } finally {
       ticking = false;
+      if (mounted && tickRequested) {
+        tickRequested = false;
+        unawaited(_tick());
+      }
       if (mounted) setState(() {});
     }
   }
@@ -252,14 +285,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Future<void> action(Future<void> Function() f) async {
     try {
       await f();
-      await notifier.update(store);
       unawaited(_tick());
+      await notifier.update(store);
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         m.ScaffoldMessenger.of(context).showSnackBar(
           m.SnackBar(content: Text('Не удалось выполнить действие: $e')),
         );
+      }
     }
   }
 
@@ -310,11 +344,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       child: p.AlertDialog(
         title: 'Удалить «${e.title}»?',
         destructive: true,
-        child: Text(
-          e.kind == 'group'
-              ? 'Напоминания этой группы также будут удалены.'
-              : 'Это удалит расписание напоминания.',
-        ),
         actions: [
           p.TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -325,12 +354,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             child: const Text('Удалить'),
           ),
         ],
+        child: Text(
+          e.kind == 'group'
+              ? 'Напоминания этой группы также будут удалены.'
+              : 'Это удалит расписание напоминания.',
+        ),
       ),
     );
     if (yes == true) {
       await action(() => store.delete(e));
-      if (e.kind == 'group' && group == e.id && mounted)
+      if (e.kind == 'group' && group == e.id && mounted) {
         setState(() => group = null);
+      }
     }
   }
 
@@ -341,11 +376,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         title: e.shared
             ? 'Создать локальную копию?'
             : 'Копировать группу на сервер?',
-        child: Text(
-          e.shared
-              ? 'Копия будет храниться только здесь. Оригинал и его история останутся на сервере.'
-              : 'Названия, заметки и расписания копии станут доступны всем доверенным устройствам. История выполнения останется в оригинале.',
-        ),
         actions: [
           p.TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -356,13 +386,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             child: const Text('Копировать'),
           ),
         ],
+        child: Text(
+          e.shared
+              ? 'Копия будет храниться только здесь. Оригинал и его история останутся на сервере.'
+              : 'Названия, заметки и расписания копии станут доступны всем доверенным устройствам. История выполнения останется в оригинале.',
+        ),
       ),
     );
-    if (yes == true)
+    if (yes == true) {
       await action(() async {
         final id = await store.copyGroup(e);
         if (mounted) setState(() => group = id);
       });
+    }
   }
 
   bool expanded = false;
@@ -375,24 +411,44 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     (item) => item.$1 == (subpages.contains(page) ? 'settings' : page),
   );
   void navigate(int i) => go(destinations[i].$1);
-  Widget sidebar() => p.NavigationSidebar(
-    destinations: [
-      for (final item in destinations)
-        p.SidebarDestination(glyph: item.$3, label: item.$2),
-    ],
-    selectedIndex: selected,
-    expanded: expanded,
-    onSelected: navigate,
-    onToggle: () => setState(() => expanded = !expanded),
-  );
-  Widget bottomNav() => p.NavigationDock(
-    destinations: [
-      for (final item in destinations)
-        p.NavigationDockDestination(glyph: item.$3, label: item.$2),
-    ],
-    selectedIndex: selected,
-    onSelected: navigate,
-  );
+  Widget sidebar() {
+    final bar = p.NavigationSidebar(
+      destinations: [
+        for (final item in destinations)
+          p.SidebarDestination(glyph: item.$3, label: item.$2),
+      ],
+      selectedIndex: selected,
+      expanded: expanded,
+      onSelected: navigate,
+      onToggle: () => setState(() => expanded = !expanded),
+    );
+    if (!store.sidebarGlass || !store.glass) return bar;
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Pane(radius: 24, child: bar),
+    );
+  }
+
+  Widget bottomNav() => !store.floatingBar
+      ? p.NavigationBar(
+          destinations: [
+            for (final item in destinations)
+              p.NavigationDestination(
+                icon: GlyphIcon(item.$3, size: 24),
+                label: item.$2,
+              ),
+          ],
+          selectedIndex: selected,
+          onDestinationSelected: navigate,
+        )
+      : p.NavigationDock(
+          destinations: [
+            for (final item in destinations)
+              p.NavigationDockDestination(glyph: item.$3, label: item.$2),
+          ],
+          selectedIndex: selected,
+          onSelected: navigate,
+        );
   Widget glassButton(
     String label,
     Glyph glyph,
@@ -458,7 +514,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
         ),
       ),
-      if (trailing != null) trailing,
+      ?trailing,
     ],
   );
   Widget card(Widget child, {EdgeInsets padding = const EdgeInsets.all(18)}) =>
@@ -849,10 +905,62 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       return Row(
         children: [
           Expanded(
-            child: p.SegmentedControl<String>(
-              segments: [('', 'Все'), for (final g in visible) (g.id, g.title)],
-              value: active?.id ?? '',
-              onChanged: (id) => setState(() => group = id.isEmpty ? null : id),
+            child: Pane(
+              key: const ValueKey('group-filter'),
+              radius: 24,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(
+                  children: [
+                    for (final g in <Entry?>[null, ...visible])
+                      Expanded(
+                        child: SpringPress(
+                          key: ValueKey('group-${g?.id}'),
+                          selected: active == g,
+                          onTap: () => setState(() => group = g?.id),
+                          child: AnimatedContainer(
+                            duration: motionDuration(context),
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            decoration: ShapeDecoration(
+                              shape: continuous(20),
+                              color: active == g
+                                  ? scheme.primaryContainer
+                                  : const Color(0x00000000),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (g == null)
+                                  Icon(
+                                    LucideIcons.layers,
+                                    size: 17,
+                                    color: scheme.primary,
+                                  )
+                                else
+                                  groupIcon(g),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    g?.title ?? 'Все',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: active == g
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -884,6 +992,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             for (final g in groups)
               p.PopupMenuItem(
                 label: g.title,
+                glyph: glyphChoices[g.icon] ?? AppGlyphs.layers,
                 subtitle: g.shared ? 'Сервер' : 'Локально',
                 checked: g.id == active?.id,
                 onPressed: () => setState(() => group = g.id),
@@ -969,8 +1078,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         secret: true,
       ),
     );
-    if (result != null)
+    if (result != null) {
       await action(() => store.revokeDevice(d['id'] as String, result));
+    }
   }
 
   Future<void> connect() async {
@@ -978,7 +1088,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       context,
       (_) => PairEditor(name: store.deviceName, address: store.url),
     );
-    if (result != null)
+    if (result != null) {
       await action(
         () => store.pair(
           result['url'] as String,
@@ -986,6 +1096,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           result['name'] as String,
         ),
       );
+    }
   }
 
   Future<void> sendDialog([String initial = '']) async {
@@ -1002,14 +1113,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       context,
       (_) => MessageEditor(targets: targets, initial: initial),
     );
-    if (result != null)
+    if (result != null) {
       await action(() async {
         await store.send(result['to'] as String, result['text'] as String);
-        if (mounted)
+        if (mounted) {
           m.ScaffoldMessenger.of(context).showSnackBar(
             const m.SnackBar(content: Text('Уведомление поставлено в очередь')),
           );
+        }
       });
+    }
   }
 
   Widget devices() => Column(
@@ -1047,7 +1160,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 10),
             Text(
-              store.paired ? store.url : 'Свяжи несколько устройств с собственным HTTPS-сервером. Локальные группы никогда не отправляются.',
+              store.paired
+                  ? store.url
+                  : 'Свяжи несколько устройств с собственным HTTPS-сервером. Локальные группы никогда не отправляются.',
               style: muted,
             ),
             const SizedBox(height: 14),
@@ -1162,7 +1277,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           height: 32,
           decoration: ShapeDecoration(shape: continuous(10), color: tone),
           child: Center(
-            child: GlyphIcon(glyph, size: 22, color: const Color(0xffffffff)),
+            child: GlyphIcon(
+              glyph,
+              fill: store.filledIcons ? 1 : 0,
+              size: 22,
+              color: const Color(0xffffffff),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -1288,38 +1408,156 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     ],
   );
 
+  Future<void> customAccent() async {
+    final hex = await showEditor<String>(
+      context,
+      (_) => SingleInput(
+        title: 'Свой цвет',
+        label: 'HEX',
+        initial:
+            '#${store.accentColor.toRadixString(16).substring(2).toUpperCase()}',
+        hex: true,
+      ),
+    );
+    if (hex != null && mounted) {
+      await action(
+        () => store.setAppearance(
+          accent: 0xff000000 | int.parse(hex.replaceFirst('#', ''), radix: 16),
+        ),
+      );
+    }
+  }
+
+  Widget choices(
+    String title,
+    List<String> items,
+    int current,
+    Future<void> Function(int) change, {
+    Widget Function(int)? preview,
+  }) => Padding(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 10),
+        if (preview != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                for (final (i, label) in items.indexed)
+                  Expanded(
+                    child: Center(
+                      child: Semantics(
+                        label: label,
+                        child: SpringPress(
+                          selected: current == i,
+                          onTap: () => action(() => change(i)),
+                          child: AnimatedContainer(
+                            duration: motionDuration(context),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                width: 2,
+                                color: current == i
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                              ),
+                            ),
+                            child: preview(i),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        p.SegmentedControl<int>(
+          segments: [for (final (i, label) in items.indexed) (i, label)],
+          value: current,
+          onChanged: (i) => action(() => change(i)),
+        ),
+      ],
+    ),
+  );
   Widget appearance() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       detailHeader('Оформление'),
+      const SizedBox(height: 16),
+      MotionCard(
+        color: scheme.primaryContainer,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Сегодня',
+              style: TextStyle(
+                color: scheme.onPrimaryContainer,
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Pane(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    GlyphIcon(
+                      AppGlyphs.sun,
+                      fill: store.filledIcons ? 1 : 0,
+                      size: 24,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Прогулка',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text('09:30', style: muted),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
       settingsGroup('Тема', [
-        setting(
-          AppGlyphs.sun,
-          const Color(0xfff09a23),
-          'Системная тема',
-          p.Switch(
-            value: store.systemTheme,
-            onChanged: (v) => action(() => store.setAppearance(system: v)),
+        choices(
+          'Режим',
+          const ['Авто', 'Светлая', 'Тёмная'],
+          store.systemTheme
+              ? 0
+              : store.dark
+              ? 2
+              : 1,
+          (i) => store.setAppearance(system: i == 0, darkMode: i == 2),
+          preview: (i) => ThemePreview(
+            mode: p.ThemeMode.values[i],
+            seed: Color(store.accentColor),
+            black: store.pureBlack,
+            floating: store.floatingBar,
           ),
         ),
-        if (!store.systemTheme)
-          setting(
-            AppGlyphs.computer,
-            const Color(0xff59546b),
-            'Тёмная тема',
-            p.Switch(
-              value: store.dark,
-              onChanged: (v) => action(() => store.setAppearance(darkMode: v)),
-            ),
-          ),
         setting(
-          AppGlyphs.liquidGlass,
-          const Color(0xff318de6),
-          'Liquid Glass',
+          AppGlyphs.sun,
+          scheme.primary,
+          'Чёрный фон',
           p.Switch(
-            value: store.glass,
-            onChanged: (v) => action(() => store.setEffects(glassEnabled: v)),
+            value: store.pureBlack,
+            onChanged: (v) => action(() => store.setAppearance(black: v)),
           ),
+          hint: 'В тёмной теме',
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1336,6 +1574,29 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  m.Tooltip(
+                    message: 'Свой цвет',
+                    child: SpringPress(
+                      shape: const CircleBorder(),
+                      onTap: customAccent,
+                      child: Container(
+                        height: 38,
+                        width: 38,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(store.accentColor),
+                        ),
+                        child: Icon(
+                          LucideIcons.pipette,
+                          size: 19,
+                          color:
+                              Color(store.accentColor).computeLuminance() > .4
+                              ? m.Colors.black
+                              : m.Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
                   for (final (i, c) in colors.indexed)
                     m.Tooltip(
                       message: const [
@@ -1383,6 +1644,72 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ),
           ],
         ),
+      ]),
+      settingsGroup('Интерфейс', [
+        choices(
+          'Liquid Glass',
+          const ['Выкл.', 'Обычное', 'Ультра'],
+          !store.glass
+              ? 0
+              : store.ultra
+              ? 2
+              : 1,
+          (i) => store.setAppearance(glassLevel: i),
+        ),
+        choices(
+          'Панель навигации на телефоне',
+          const ['Плавающая', 'Обычная'],
+          store.floatingBar ? 0 : 1,
+          (i) => store.setAppearance(floating: i == 0),
+          preview: (i) => ThemePreview(
+            mode: scheme.brightness == Brightness.dark
+                ? p.ThemeMode.dark
+                : p.ThemeMode.light,
+            seed: Color(store.accentColor),
+            black: store.pureBlack,
+            floating: i == 0,
+          ),
+        ),
+        if (MediaQuery.sizeOf(context).width >= 760)
+          setting(
+            AppGlyphs.computer,
+            scheme.primary,
+            'Стеклянная боковая панель',
+            p.Switch(
+              value: store.sidebarGlass,
+              onChanged: (v) => action(() => store.setAppearance(sidebar: v)),
+            ),
+            hint: 'При включённом Liquid Glass',
+          ),
+        choices(
+          'Смена вкладок',
+          const ['Сдвиг', 'Затухание'],
+          store.slideTabs ? 0 : 1,
+          (i) => store.setAppearance(slide: i == 0),
+        ),
+        setting(
+          AppGlyphs.star,
+          scheme.primary,
+          'Заливка значков в настройках',
+          p.Switch(
+            value: store.filledIcons,
+            onChanged: (v) => action(() => store.setAppearance(filled: v)),
+          ),
+        ),
+      ]),
+      settingsGroup('Текст', [
+        options('Размер', store.textPercent.toString(), const {
+          '0': 'Системный',
+          '90': '90%',
+          '100': '100%',
+          '110': '110%',
+          '120': '120%',
+        }, (v) => action(() => store.setAppearance(scale: int.parse(v)))),
+        options('Шрифт', store.font, const {
+          'Системный': 'Системный',
+          'serif': 'С засечками',
+          'monospace': 'Моноширинный',
+        }, (v) => action(() => store.setAppearance(family: v))),
       ]),
     ],
   );
@@ -1457,7 +1784,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           const Color(0xff3386dc),
           'На сервере',
           const SizedBox.shrink(),
-          hint: 'Общие группы доступны всем доверенным устройствам. Сквозного шифрования нет.',
+          hint:
+              'Общие группы доступны всем доверенным устройствам. Сквозного шифрования нет.',
         ),
       ]),
       Padding(
@@ -1481,7 +1809,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       'devices' => devices(),
       _ => settings(),
     };
-    final canvas = scheme.brightness == Brightness.dark
+    final canvas = store.pureBlack && scheme.brightness == Brightness.dark
         ? const Color(0xff000000)
         : scheme.surfaceContainerLow;
     return PopScope<Object?>(
@@ -1502,6 +1830,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     fit: StackFit.expand,
                     children: [
                       PageMotion(
+                        slide: store.slideTabs,
                         child: Align(
                           key: ValueKey(page),
                           alignment: Alignment.topCenter,
@@ -1548,9 +1877,10 @@ class SingleInput extends StatefulWidget {
     required this.label,
     this.initial = '',
     this.secret = false,
+    this.hex = false,
   });
   final String title, label, initial;
-  final bool secret;
+  final bool secret, hex;
   @override
   State<SingleInput> createState() => _SingleInputState();
 }
@@ -1570,6 +1900,11 @@ class _SingleInputState extends State<SingleInput> {
     saveLabel: widget.secret ? 'Отключить' : 'Сохранить',
     error: error,
     onSave: () {
+      if (widget.hex &&
+          !RegExp(r'^#?[a-fA-F0-9]{6}$').hasMatch(value.text.trim())) {
+        setState(() => error = 'Введи шесть цифр HEX, например #9568CE');
+        return;
+      }
       if (value.text.trim().isEmpty) {
         setState(() => error = 'Заполни поле');
         return;
@@ -1692,8 +2027,9 @@ class _ReminderEditorState extends State<ReminderEditor> {
     title = TextEditingController(text: e?.title ?? '');
     note = TextEditingController(text: e?.data['note'] as String? ?? '');
     group = e?.groupId ?? widget.initialGroup ?? widget.groups.first.id;
-    if (!widget.groups.any((g) => g.id == group))
+    if (!widget.groups.any((g) => g.id == group)) {
       group = widget.groups.first.id;
+    }
     repeat = e?.repeat ?? 'once';
     icon = e?.icon ?? 'bell';
     final now = DateTime.now().add(const Duration(minutes: 10));
@@ -1758,22 +2094,28 @@ class _ReminderEditorState extends State<ReminderEditor> {
     children: [
       sectionPanel('Основное', [
         InlineField(title, 'Название', hint: 'Что напомнить?'),
-        options('Группа', group, {
-          for (final g in widget.groups)
-            if (widget.existing == null || g.shared == widget.existing!.shared)
-              g.id: g.title,
-        }, (v) => setState(() => group = v)),
+        options(
+          'Группа',
+          group,
+          {
+            for (final g in widget.groups)
+              if (widget.existing == null ||
+                  g.shared == widget.existing!.shared)
+                g.id: g.title,
+          },
+          (v) => setState(() => group = v),
+          leading: groupIcon(widget.groups.firstWhere((g) => g.id == group)),
+          glyphs: {
+            for (final g in widget.groups)
+              g.id: glyphChoices[g.icon] ?? AppGlyphs.layers,
+          },
+        ),
         InlineField(note, 'Заметка', hint: 'Необязательно', lines: 3),
       ]),
       sectionPanel('Расписание', [
         valueLine('Дата', dateLabel(date), AppGlyphs.chevronForward, () async {
-          final picked = await m.showDatePicker(
-            context: context,
-            initialDate: date,
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2100),
-          );
-          if (mounted && picked != null)
+          final picked = await pickDate(context, date);
+          if (mounted && picked != null) {
             setState(
               () => date = DateTime(
                 picked.year,
@@ -1783,13 +2125,11 @@ class _ReminderEditorState extends State<ReminderEditor> {
                 date.minute,
               ),
             );
+          }
         }),
         valueLine('Время', timeLabel(date), AppGlyphs.clock, () async {
-          final picked = await m.showTimePicker(
-            context: context,
-            initialTime: m.TimeOfDay.fromDateTime(date),
-          );
-          if (mounted && picked != null)
+          final picked = await pickTime(context, date);
+          if (mounted && picked != null) {
             setState(
               () => date = DateTime(
                 date.year,
@@ -1799,6 +2139,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
                 picked.minute,
               ),
             );
+          }
         }),
         options('Повторение', repeat, const {
           'once': 'Один раз',

@@ -1,6 +1,7 @@
 import 'package:amethyst_reminder/model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as zones;
 
 void main() {
   setUpAll(tz.initializeTimeZones);
@@ -25,6 +26,26 @@ void main() {
     expect(occurrenceId(r.id, a), isNot(occurrenceId(r.id, b)));
     expect(occurrenceOn(reminder('weekly'), DateTime(2026, 12, 26)), isNull);
     expect(occurrenceOn(reminder('weekly'), DateTime(2027, 1, 1)), isNotNull);
+  });
+  test('local midnight uses device calendar even with stale plugin zone', () {
+    final previous = zones.local;
+    addTearDown(() => zones.setLocalLocation(previous));
+    for (final zone in ['Pacific/Kiritimati', 'Pacific/Honolulu']) {
+      zones.setLocalLocation(zones.getLocation(zone));
+      final local = DateTime(2026, 1, 3, 0, 5);
+      final r = Entry(
+        id: 'night',
+        kind: 'reminder',
+        data: {
+          'due': local.toUtc().toIso8601String(),
+          'repeat': 'daily',
+          'zone': 'UTC',
+        },
+      );
+      final occurrence = occurrenceOn(r, local)!;
+      expect(occurrenceId(r.id, occurrence), occurrenceId(r.id, local.toUtc()));
+      expect(occurrence.hour, 0);
+    }
   });
   test('record scope and tombstone round-trip', () {
     final e = Entry(
