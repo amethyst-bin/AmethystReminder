@@ -31,6 +31,7 @@ class ReminderStore extends ChangeNotifier {
   static const fonts = ['Системный', 'serif', 'monospace'];
   String font = fonts.first;
   int cursor = 0;
+  final savedColors = <int>[];
   int accentColor = 0xFF9568CE;
   bool enabled = false, syncing = false, dark = false, systemTheme = true;
   String status = 'Локальный режим';
@@ -95,6 +96,14 @@ class ReminderStore extends ChangeNotifier {
       }
       dark = j['dark'] == true;
       systemTheme = j['systemTheme'] != false;
+      if (j['savedColors'] case final List palette) {
+        savedColors.addAll(
+          palette
+              .whereType<int>()
+              .where((c) => c >= 0xff000000 && c <= 0xffffffff)
+              .take(6),
+        );
+      }
       final savedAccent = j['accentColor'];
       if (savedAccent is int &&
           savedAccent >= 0xFF000000 &&
@@ -152,6 +161,7 @@ class ReminderStore extends ChangeNotifier {
       'dark': dark,
       'systemTheme': systemTheme,
       'accentColor': accentColor,
+      'savedColors': savedColors,
     });
     final write = _writes.catchError((Object _) {}).then((_) async {
       final tmp = File('${_file.path}.tmp');
@@ -278,6 +288,7 @@ class ReminderStore extends ChangeNotifier {
     bool? system,
     bool? darkMode,
     int? accent,
+    bool remember = false,
     bool? black,
     bool? floating,
     bool? sidebar,
@@ -302,6 +313,11 @@ class ReminderStore extends ChangeNotifier {
     dark = darkMode ?? dark;
     if (accent != null && accent >= 0xFF000000 && accent <= 0xFFFFFFFF) {
       accentColor = accent;
+      if (remember) {
+        savedColors.remove(accent);
+        savedColors.insert(0, accent);
+        if (savedColors.length > 6) savedColors.removeLast();
+      }
     }
     await persist();
     notifyListeners();

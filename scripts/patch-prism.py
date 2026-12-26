@@ -40,3 +40,22 @@ for name in ("prism_list.dart", "route_motion_hold.dart"):
             raise SystemExit(f"Unexpected Prism source in {name}")
         path.write_text(text.replace(anchor, anchor + statement, 1))
 override.write_text(expected)
+
+# PopupMenuItem in 0.2.0 accepts only Prism glyphs. Allow a leading widget
+# so Lucide icons and the user's group color survive in the native popup.
+popup = target / "lib" / "popup.dart"
+text = popup.read_text()
+if "final Widget? leading;" not in text:
+    for old, new in [
+        ("    this.glyph,", "    this.glyph,\n    this.leading,"),
+        ("  final Glyph? glyph;", "  final Glyph? glyph;\n  final Widget? leading;"),
+        ("item.glyph != null ?", "item.leading != null || item.glyph != null ?"),
+        ("if (item.glyph case final glyph?) ...[", """if (item.leading case final leading?) ...[
+                SizedBox.square(dimension: _itemIconSize, child: Center(child: leading)),
+                const SizedBox(width: 12),
+              ] else if (item.glyph case final glyph?) ...["""),
+    ]:
+        if text.count(old) != 1:
+            raise SystemExit("Unexpected Prism popup source")
+        text = text.replace(old, new)
+    popup.write_text(text)

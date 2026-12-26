@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/widgets.dart';
 import 'ui/pickers.dart';
+import 'ui/accent_picker.dart';
 import 'ui/theme_preview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -456,7 +457,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     bool filled = false,
   }) {
     final content = SizedBox.square(
-      dimension: 42,
+      dimension: 48,
       child: Center(
         child: GlyphIcon(
           glyph,
@@ -705,7 +706,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
           ),
         ),
-        Text('$count', style: muted.copyWith(fontFeatures: figures)),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: ShapeDecoration(
+            shape: continuous(14),
+            color: scheme.primaryContainer,
+          ),
+          child: Text(
+            '$count',
+            style: muted.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontFeatures: figures,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -893,6 +908,35 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     );
   }
 
+  Widget groupLabel(Entry? group, bool selected) {
+    final ink = selected ? scheme.onPrimary : scheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (group == null)
+            Icon(LucideIcons.layers, size: 17, color: ink)
+          else
+            reminderIcon(group.icon, ink, 17, selected: selected),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              group?.title ?? 'Все',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: ink,
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget categories(List<Entry> groups, Entry? active) => LayoutBuilder(
     builder: (context, box) {
       // Keep the selected group visible even when the list is much wider than the screen.
@@ -905,62 +949,44 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       return Row(
         children: [
           Expanded(
-            child: Pane(
+            child: Stack(
               key: const ValueKey('group-filter'),
-              radius: 24,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Row(
-                  children: [
-                    for (final g in <Entry?>[null, ...visible])
-                      Expanded(
-                        child: SpringPress(
-                          key: ValueKey('group-${g?.id}'),
-                          selected: active == g,
-                          onTap: () => setState(() => group = g?.id),
-                          child: AnimatedContainer(
-                            duration: motionDuration(context),
-                            height: 40,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            decoration: ShapeDecoration(
-                              shape: continuous(20),
-                              color: active == g
-                                  ? scheme.primaryContainer
-                                  : const Color(0x00000000),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (g == null)
-                                  Icon(
-                                    LucideIcons.layers,
-                                    size: 17,
-                                    color: scheme.primary,
-                                  )
-                                else
-                                  groupIcon(g),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    g?.title ?? 'Все',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: active == g
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
+              alignment: Alignment.center,
+              children: [
+                // Prism owns the spring, drag gestures and liquid lens. Keep
+                // the icon labels above it since its painter accepts text only.
+                ExcludeSemantics(
+                  child: p.SegmentedControl<String>(
+                    segments: [('', ''), for (final g in visible) (g.id, '')],
+                    value: active?.id ?? '',
+                    onChanged: (id) =>
+                        setState(() => group = id.isEmpty ? null : id),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        for (final g in <Entry?>[null, ...visible])
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: active == g,
+                              label: g?.title ?? 'Все',
+                              onTap: () => setState(() => group = g?.id),
+                              child: ExcludeSemantics(
+                                child: IgnorePointer(
+                                  child: groupLabel(g, active == g),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
           const SizedBox(width: 8),
@@ -992,7 +1018,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             for (final g in groups)
               p.PopupMenuItem(
                 label: g.title,
-                glyph: glyphChoices[g.icon] ?? AppGlyphs.layers,
+                leading: groupIcon(g),
                 subtitle: g.shared ? 'Сервер' : 'Локально',
                 checked: g.id == active?.id,
                 onPressed: () => setState(() => group = g.id),
@@ -1409,21 +1435,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 
   Future<void> customAccent() async {
-    final hex = await showEditor<String>(
+    final accent = await showEditor<int>(
       context,
-      (_) => SingleInput(
-        title: 'Свой цвет',
-        label: 'HEX',
-        initial:
-            '#${store.accentColor.toRadixString(16).substring(2).toUpperCase()}',
-        hex: true,
+      (_) => AccentPicker(
+        initial: Color(store.accentColor),
+        black: store.pureBlack,
+        floating: store.floatingBar,
       ),
     );
-    if (hex != null && mounted) {
-      await action(
-        () => store.setAppearance(
-          accent: 0xff000000 | int.parse(hex.replaceFirst('#', ''), radix: 16),
-        ),
+    if (accent != null && mounted) {
+      await store.setAppearance(
+        accent: accent,
+        remember: !colors.contains(Color(accent)),
       );
     }
   }
@@ -1580,8 +1603,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       shape: const CircleBorder(),
                       onTap: customAccent,
                       child: Container(
-                        height: 38,
-                        width: 38,
+                        height: 48,
+                        width: 48,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: Color(store.accentColor),
@@ -1590,33 +1613,36 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           LucideIcons.pipette,
                           size: 19,
                           color:
-                              Color(store.accentColor).computeLuminance() > .4
+                              Color(store.accentColor).computeLuminance() > .18
                               ? m.Colors.black
                               : m.Colors.white,
                         ),
                       ),
                     ),
                   ),
-                  for (final (i, c) in colors.indexed)
+                  for (final (i, c) in [
+                    ...colors,
+                    ...store.savedColors.map(Color.new),
+                  ].indexed)
                     m.Tooltip(
-                      message: const [
-                        'Аметист',
-                        'Голубой',
-                        'Мятный',
-                        'Персик',
-                        'Роза',
-                        'Графит',
-                      ][i],
+                      message: i >= colors.length
+                          ? "#${c.toARGB32().toRadixString(16).substring(2).toUpperCase()}"
+                          : const [
+                              'Аметист',
+                              'Голубой',
+                              'Мятный',
+                              'Персик',
+                              'Роза',
+                              'Графит',
+                            ][i],
                       child: SpringPress(
                         selected: store.accentColor == c.toARGB32(),
                         shape: const CircleBorder(),
-                        onTap: () => action(
-                          () => store.setAppearance(accent: c.toARGB32()),
-                        ),
+                        onTap: () => store.setAppearance(accent: c.toARGB32()),
                         child: AnimatedContainer(
                           duration: motionDuration(context),
-                          height: 38,
-                          width: 38,
+                          height: 48,
+                          width: 48,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: c,
@@ -1628,10 +1654,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                             ),
                           ),
                           child: store.accentColor == c.toARGB32()
-                              ? const Center(
+                              ? Center(
                                   child: GlyphIcon(
                                     AppGlyphs.check,
-                                    color: Color(0xff171419),
+                                    color: c.computeLuminance() > .18
+                                        ? m.Colors.black
+                                        : m.Colors.white,
                                     size: 22,
                                   ),
                                 )
@@ -1835,7 +1863,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           key: ValueKey(page),
                           alignment: Alignment.topCenter,
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1180),
+                            constraints: BoxConstraints(
+                              maxWidth:
+                                  subpages.contains(page) || page == "settings"
+                                  ? 760
+                                  : 1180,
+                            ),
                             child: ListView(
                               key: PageStorageKey(page),
                               padding: EdgeInsets.fromLTRB(
@@ -1877,10 +1910,9 @@ class SingleInput extends StatefulWidget {
     required this.label,
     this.initial = '',
     this.secret = false,
-    this.hex = false,
   });
   final String title, label, initial;
-  final bool secret, hex;
+  final bool secret;
   @override
   State<SingleInput> createState() => _SingleInputState();
 }
@@ -1900,11 +1932,6 @@ class _SingleInputState extends State<SingleInput> {
     saveLabel: widget.secret ? 'Отключить' : 'Сохранить',
     error: error,
     onSave: () {
-      if (widget.hex &&
-          !RegExp(r'^#?[a-fA-F0-9]{6}$').hasMatch(value.text.trim())) {
-        setState(() => error = 'Введи шесть цифр HEX, например #9568CE');
-        return;
-      }
       if (value.text.trim().isEmpty) {
         setState(() => error = 'Заполни поле');
         return;
@@ -2105,10 +2132,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
           },
           (v) => setState(() => group = v),
           leading: groupIcon(widget.groups.firstWhere((g) => g.id == group)),
-          glyphs: {
-            for (final g in widget.groups)
-              g.id: glyphChoices[g.icon] ?? AppGlyphs.layers,
-          },
+          icons: {for (final g in widget.groups) g.id: groupIcon(g)},
         ),
         InlineField(note, 'Заметка', hint: 'Необязательно', lines: 3),
       ]),

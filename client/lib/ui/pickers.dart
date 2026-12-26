@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart' as m;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
 
@@ -50,9 +51,12 @@ class _PickerState extends State<_Picker> {
           setState(() => month = next);
         }
       },
-      icon: Icon(
-        step < 0 ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
-        size: 20,
+      icon: Semantics(
+        label: step < 0 ? 'Предыдущий месяц' : 'Следующий месяц',
+        child: Icon(
+          step < 0 ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
+          size: 20,
+        ),
       ),
     );
     return Column(
@@ -109,7 +113,7 @@ class _PickerState extends State<_Picker> {
                 for (int j = i; j < i + 7; j++)
                   Expanded(
                     child: j < 1 || j > days
-                        ? const SizedBox(height: 40)
+                        ? const SizedBox(height: 46)
                         : dayButton(
                             DateTime(month.year, month.month, j),
                             now,
@@ -134,7 +138,7 @@ class _PickerState extends State<_Picker> {
         onTap: () => setState(() => selected = date),
         child: AnimatedContainer(
           duration: motionDuration(context, 150),
-          height: 40,
+          height: 46,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -158,143 +162,242 @@ class _PickerState extends State<_Picker> {
     );
   }
 
+  void selectTime(int h, int m) => setState(() {
+    hour = h;
+    minute = m;
+    selected = DateTime(
+      widget.initial.year,
+      widget.initial.month,
+      widget.initial.day,
+      h,
+      m,
+    );
+  });
+
+  Widget timeWheels(p.ColorScheme s) {
+    final label = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: s.onSurfaceVariant,
+    );
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final name in ['Часы', 'Минуты'])
+              Expanded(
+                child: Center(child: Text(name, style: label)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              height: 52,
+              decoration: ShapeDecoration(
+                shape: continuous(
+                  24,
+                  side: BorderSide(color: s.primary.withValues(alpha: .24)),
+                ),
+                color: s.primary.withValues(alpha: .13),
+              ),
+            ),
+            Row(
+              key: ObjectKey(selected),
+              children: [
+                Expanded(
+                  child: Semantics(
+                    label: 'Часы',
+                    child: _Wheel(
+                      initial: hour,
+                      count: 24,
+                      onChanged: (v) => hour = v,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Semantics(
+                    label: 'Минуты',
+                    child: _Wheel(
+                      initial: minute,
+                      count: 60,
+                      onChanged: (v) => minute = v,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            IgnorePointer(
+              child: Text(
+                ':',
+                style: TextStyle(
+                  height: 1,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  color: s.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final h in [8, 12, 18])
+              SpringPress(
+                onTap: () => selectTime(h, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  decoration: ShapeDecoration(
+                    shape: continuous(24),
+                    color: s.surfaceContainerHighest,
+                  ),
+                  child: Text(
+                    "${h.toString().padLeft(2, '0')}:00",
+                    style: TextStyle(
+                      fontFeatures: figures,
+                      fontWeight: FontWeight.w600,
+                      color: s.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = p.Theme.of(context).colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 356),
-          child: Pane(
-            radius: 32,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: s.surface.withValues(alpha: .62),
-                borderRadius: BorderRadius.circular(32),
-                border: Border.all(color: s.onSurface.withValues(alpha: .09)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          widget.time
-                              ? LucideIcons.clock
-                              : LucideIcons.calendarDays,
-                          color: s.primary,
-                          size: 21,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            widget.time ? 'Время' : dateLabel(selected),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ),
-                        p.TextButton(
-                          onPressed: () => setState(() {
-                            final now = DateTime.now();
-                            selected = now;
-                            month = DateTime(now.year, now.month);
-                            years = false;
-                            hour = now.hour;
-                            minute = now.minute;
-                          }),
-                          child: Text(widget.time ? 'Сейчас' : 'Сегодня'),
-                        ),
-                      ],
+    // Floating routes do not inherit the editor's Material text style.
+    return m.Material(
+      type: m.MaterialType.transparency,
+      child: DefaultTextStyle(
+        style: TextStyle(
+          inherit: false,
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          color: s.onSurface,
+          decoration: TextDecoration.none,
+          fontFeatures: figures,
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 356),
+              child: Pane(
+                radius: 32,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: s.surface.withValues(alpha: .80),
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(
+                      color: s.onSurface.withValues(alpha: .09),
                     ),
-                    if (widget.time)
-                      Row(
-                        key: ObjectKey(selected),
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              label: 'Часы',
-                              child: _Wheel(
-                                initial: hour,
-                                count: 24,
-                                onChanged: (v) => hour = v,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            ':',
-                            style: TextStyle(fontSize: 28, color: s.primary),
-                          ),
-                          Expanded(
-                            child: Semantics(
-                              label: 'Минуты',
-                              child: _Wheel(
-                                initial: minute,
-                                count: 60,
-                                onChanged: (v) => minute = v,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      calendar(s),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        p.TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Отмена'),
-                        ),
-                        SpringPress(
-                          onTap: () {
-                            if (years) {
-                              setState(() => years = false);
-                              return;
-                            }
-                            Navigator.pop(
-                              context,
+                        Row(
+                          children: [
+                            Icon(
                               widget.time
-                                  ? DateTime(
-                                      widget.initial.year,
-                                      widget.initial.month,
-                                      widget.initial.day,
-                                      hour,
-                                      minute,
-                                    )
-                                  : DateTime(
-                                      selected.year,
-                                      selected.month,
-                                      selected.day,
-                                    ),
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 20,
-                            ),
-                            decoration: ShapeDecoration(
-                              shape: continuous(24),
+                                  ? LucideIcons.clock
+                                  : LucideIcons.calendarDays,
                               color: s.primary,
+                              size: 21,
                             ),
-                            child: Text(
-                              years ? 'К месяцу' : 'Готово',
-                              style: TextStyle(
-                                color: s.onPrimary,
-                                fontWeight: FontWeight.w600,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                widget.time ? 'Время' : dateLabel(selected),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 18,
+                                ),
                               ),
                             ),
-                          ),
+                            p.TextButton(
+                              onPressed: () => setState(() {
+                                final now = DateTime.now();
+                                selected = now;
+                                month = DateTime(now.year, now.month);
+                                years = false;
+                                hour = now.hour;
+                                minute = now.minute;
+                              }),
+                              child: Text(widget.time ? 'Сейчас' : 'Сегодня'),
+                            ),
+                          ],
+                        ),
+                        if (widget.time) timeWheels(s) else calendar(s),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            p.TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Отмена'),
+                            ),
+                            SpringPress(
+                              onTap: () {
+                                if (years) {
+                                  setState(() => years = false);
+                                  return;
+                                }
+                                Navigator.pop(
+                                  context,
+                                  widget.time
+                                      ? DateTime(
+                                          widget.initial.year,
+                                          widget.initial.month,
+                                          widget.initial.day,
+                                          hour,
+                                          minute,
+                                        )
+                                      : DateTime(
+                                          selected.year,
+                                          selected.month,
+                                          selected.day,
+                                        ),
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                  horizontal: 20,
+                                ),
+                                decoration: ShapeDecoration(
+                                  shape: continuous(24),
+                                  color: s.primary,
+                                ),
+                                child: Text(
+                                  years ? 'К месяцу' : 'Готово',
+                                  style: TextStyle(
+                                    color: s.onPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -319,6 +422,7 @@ class _Wheel extends StatefulWidget {
 }
 
 class _WheelState extends State<_Wheel> {
+  late int current = widget.initial;
   late final controller = FixedExtentScrollController(
     initialItem: widget.initial,
   );
@@ -332,27 +436,33 @@ class _WheelState extends State<_Wheel> {
   Widget build(BuildContext context) {
     final s = p.Theme.of(context).colorScheme;
     return SizedBox(
-      height: 210,
+      height: 232,
       child: CupertinoPicker.builder(
         scrollController: controller,
-        itemExtent: 44,
+        itemExtent: 52,
+        diameterRatio: 2.1,
+        squeeze: 1.04,
         childCount: widget.count,
-        selectionOverlay: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: ShapeDecoration(
-            shape: continuous(18),
-            color: s.primary.withValues(alpha: .14),
-          ),
-        ),
-        onSelectedItemChanged: (v) => widget.onChanged(v + widget.first),
+        selectionOverlay: widget.first == 0
+            ? null
+            : Container(
+                decoration: ShapeDecoration(
+                  shape: continuous(20),
+                  color: s.primary.withValues(alpha: .15),
+                ),
+              ),
+        onSelectedItemChanged: (v) {
+          setState(() => current = v);
+          widget.onChanged(v + widget.first);
+        },
         itemBuilder: (_, i) => Center(
           child: Text(
             '${i + widget.first}'.padLeft(2, '0'),
             style: TextStyle(
-              fontSize: 26,
+              fontSize: current == i ? 31 : 23,
               fontFeatures: figures,
-              color: s.onSurface,
-              fontWeight: FontWeight.w600,
+              color: current == i ? s.primary : s.onSurfaceVariant,
+              fontWeight: current == i ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
         ),
