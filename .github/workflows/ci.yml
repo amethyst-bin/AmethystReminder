@@ -58,19 +58,23 @@ jobs:
         run: |
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
-      - name: Build Android development APK
+      - name: Build Android ARM64 release APK
         if: matrix.platform == 'android'
         working-directory: client
-        run: flutter build apk --debug
-      - name: Name APK for direct download
-        if: matrix.platform == 'android'
-        run: mv client/build/app/outputs/flutter-apk/app-debug.apk client/amethyst-reminder-android-debug.apk
+        run: |
+          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          apk=amethyst-reminder-arm64-v8a-release.apk
+          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$apk"
+          abis=$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" {print $2}' | sort -u)
+          echo "Packaged ABIs: $abis"
+          test "$abis" = arm64-v8a
+          du -h "$apk"
       - uses: actions/upload-artifact@v7.0.2
         if: matrix.platform == 'android'
         with:
           archive: false
           if-no-files-found: error
-          path: client/amethyst-reminder-android-debug.apk
+          path: client/amethyst-reminder-arm64-v8a-release.apk
       - name: Build Linux bundle
         if: matrix.platform == 'linux'
         working-directory: client

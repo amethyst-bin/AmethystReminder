@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:amethyst_reminder/main.dart';
 import 'package:amethyst_reminder/model.dart';
 import 'package:amethyst_reminder/notifications.dart';
@@ -111,12 +112,19 @@ void main() {
       final filter = find.byKey(const m.ValueKey('group-filter'));
       expect(filter, findsOneWidget);
       expect(
+        find.descendant(
+          of: filter,
+          matching: find.byType(p.SegmentedControl<String>),
+        ),
+        findsOneWidget,
+      );
+      expect(
         tester.getTopLeft(filter).dy,
         greaterThan(tester.getBottomLeft(find.byType(p.SearchField)).dy),
       );
       await tester.enterText(find.byType(m.EditableText).first, 'книгу');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Моя группа').first);
+      await tester.tapAt(tester.getCenter(find.text('Моя группа').first));
       await tester.pumpAndSettle();
       expect(find.text('Моя группа'), findsNWidgets(2));
       expect(find.byIcon(icons['book']!), findsWidgets);
@@ -225,6 +233,51 @@ void main() {
     },
   );
 
+  testWidgets('visual accent editor previews, validates and remembers colors', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const m.Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = _fixture();
+    await tester.pumpWidget(
+      ReminderApp(store: store, notifier: _SilentNotifier()),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<p.NavigationDock>(find.byType(p.NavigationDock))
+        .onSelected(2);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Оформление'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Свой цвет'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Свой цвет'));
+    await tester.pumpAndSettle();
+    final field = find.byType(m.EditableText).last;
+    await tester.tap(find.byKey(const m.ValueKey('hue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const m.ValueKey('saturation-value')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<m.EditableText>(field).controller.text,
+      isNot('#9568CE'),
+    );
+    expect(store.savedColors, isEmpty);
+    await tester.enterText(field, '#zz');
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('шесть цифр'), findsOneWidget);
+    await tester.enterText(field, '#123ABC');
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(store.accentColor, 0xff123abc);
+    expect(store.savedColors, [0xff123abc]);
+    await tester.pumpWidget(const m.SizedBox.shrink());
+    store.dispose();
+  });
+
   testWidgets('mobile editor saves through modal sheet', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const m.Size(390, 844);
@@ -240,9 +293,22 @@ void main() {
     expect(find.byType(m.BottomSheet), findsNothing);
     expect(find.byType(EditorPanel), findsOneWidget);
     expect(find.text('Новое напоминание'), findsOneWidget);
+    await tester.tap(find.text('Группа'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(p.PopupMenu),
+        matching: find.byIcon(icons['book']!),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Моя группа').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Дата'));
     await tester.pumpAndSettle();
     expect(find.text('Пн'), findsWidgets);
+    final weekday = tester.renderObject<RenderParagraph>(find.text('Пн').last);
+    expect(weekday.text.style?.decoration, isNot(m.TextDecoration.underline));
     await tester.tap(find.text('17').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Готово'));
@@ -254,6 +320,8 @@ void main() {
       find.byType(m.ListWheelScrollView).first,
       const m.Offset(0, 88),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('18:00').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
@@ -269,7 +337,11 @@ void main() {
     expect(
       store.reminders.any(
         (e) =>
-            e.title == 'Новая задача' && e.repeat == 'daily' && e.due.day == 17,
+            e.title == 'Новая задача' &&
+            e.repeat == 'daily' &&
+            e.due.day == 17 &&
+            e.due.hour == 18 &&
+            e.due.minute == 0,
       ),
       isTrue,
     );

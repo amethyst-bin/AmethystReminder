@@ -54,7 +54,7 @@ class EditorPanel extends StatelessWidget {
       bool primary = false,
     }) {
       final icon = SizedBox.square(
-        dimension: 42,
+        dimension: 48,
         child: Center(
           child: GlyphIcon(
             glyph,
@@ -79,7 +79,7 @@ class EditorPanel extends StatelessWidget {
                     ),
                     child: icon,
                   )
-                : Pane(radius: 21, child: icon),
+                : Pane(radius: 24, child: icon),
           ),
         ),
       );
@@ -357,7 +357,7 @@ Widget options(
   Map<String, String> items,
   ValueChanged<String> select, {
   Widget? leading,
-  Map<String, Glyph>? glyphs,
+  Map<String, Widget>? icons,
 }) => p.PopupAnchor(
   targetBuilder: (open) => valueLine(
     label,
@@ -371,7 +371,7 @@ Widget options(
       for (final option in items.entries)
         p.PopupMenuItem(
           label: option.value,
-          glyph: glyphs?[option.key],
+          leading: icons?[option.key],
           checked: option.key == value,
           onPressed: () => select(option.key),
         ),
