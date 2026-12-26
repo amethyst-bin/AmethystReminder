@@ -39,6 +39,20 @@ class _PickerState extends State<_Picker> {
   late DateTime month = DateTime(selected.year, selected.month);
   late int hour = selected.hour, minute = selected.minute;
   bool years = false;
+  static const months = [
+    'Январь',
+    'Февраль',
+    'Март',
+    'Апрель',
+    'Май',
+    'Июнь',
+    'Июль',
+    'Август',
+    'Сентябрь',
+    'Октябрь',
+    'Ноябрь',
+    'Декабрь',
+  ];
 
   Widget calendar(p.ColorScheme s) {
     final offset = month.weekday - 1;
@@ -68,8 +82,22 @@ class _PickerState extends State<_Picker> {
               child: Center(
                 child: p.TextButton(
                   onPressed: () => setState(() => years = !years),
-                  child: Text(
-                    '${const ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'][month.month - 1]} ${month.year} ▾',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '${months[month.month - 1]} ${month.year}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        years ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                        size: 16,
+                        color: s.primary,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -107,7 +135,7 @@ class _PickerState extends State<_Picker> {
             ],
           ),
           const SizedBox(height: 6),
-          for (int i = 1 - offset; i <= 42 - offset; i += 7)
+          for (int i = 1 - offset; i <= days; i += 7)
             Row(
               children: [
                 for (int j = i; j < i + 7; j++)
@@ -283,8 +311,7 @@ class _PickerState extends State<_Picker> {
     return m.Material(
       type: m.MaterialType.transparency,
       child: DefaultTextStyle(
-        style: TextStyle(
-          inherit: false,
+        style: p.Theme.of(context).bodyTextStyle.copyWith(
           fontSize: 16,
           fontWeight: FontWeight.w400,
           color: s.onSurface,
@@ -458,7 +485,7 @@ class _WheelState extends State<_Wheel> {
         itemBuilder: (_, i) => Center(
           child: Text(
             '${i + widget.first}'.padLeft(2, '0'),
-            style: TextStyle(
+            style: p.Theme.of(context).bodyTextStyle.copyWith(
               fontSize: current == i ? 31 : 23,
               fontFeatures: figures,
               color: current == i ? s.primary : s.onSurfaceVariant,
